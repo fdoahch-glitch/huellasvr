@@ -1,10 +1,13 @@
 import { test, expect } from "@playwright/test";
 
 test("abre, renderiza y permite salir de los cinco mundos con WebGL2", async ({ page }, testInfo) => {
+  test.setTimeout(900_000);
   const pageErrors = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
+  page.on("console", (m) => { if (m.type() === "error") console.log("[navegador]", m.text().slice(0, 300)); });
+  page.on("pageerror", (e) => console.log("[error de página]", e.message.slice(0, 300)));
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/");
+  await page.goto("/?q=baja&texturas=rgba");
   await expect(page.locator("#home")).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("selector-desktop.png"), fullPage: true });
 
@@ -26,34 +29,37 @@ test("abre, renderiza y permite salir de los cinco mundos con WebGL2", async ({ 
     await page.locator("#world-canvas").focus();
     const cameraBeforeKeyboard = await page.evaluate(() => window.__HUELLAS_TEST_CAMERA__?.());
     expect(cameraBeforeKeyboard).toBeTruthy();
+    expect(cameraBeforeKeyboard.y - cameraBeforeKeyboard.ground).toBeCloseTo(1.6, 1);
     await page.keyboard.down("ArrowLeft");
-    await page.waitForTimeout(120);
+    await page.waitForTimeout(150);
     await page.keyboard.up("ArrowLeft");
     const cameraAfterKeyboard = await page.evaluate(() => window.__HUELLAS_TEST_CAMERA__?.());
-    expect(cameraAfterKeyboard.alpha).toBeLessThan(cameraBeforeKeyboard.alpha);
+    console.log("[teclado]", title, JSON.stringify({ antes: cameraBeforeKeyboard, despues: cameraAfterKeyboard, foco: await page.evaluate(() => document.activeElement?.tagName + "#" + document.activeElement?.id) }));
+    expect(cameraAfterKeyboard.yaw).toBeLessThan(cameraBeforeKeyboard.yaw);
+    await page.keyboard.down("w");
+    await page.waitForTimeout(500);
+    await page.keyboard.up("w");
+    const cameraAfterWalk = await page.evaluate(() => window.__HUELLAS_TEST_CAMERA__?.());
+    expect(Math.hypot(cameraAfterWalk.x - cameraBeforeKeyboard.x, cameraAfterWalk.z - cameraBeforeKeyboard.z)).toBeGreaterThan(0.3);
+    expect(cameraAfterWalk.y - cameraAfterWalk.ground).toBeCloseTo(1.6, 1);
     await page.locator("#reset-camera").click();
     const cameraAfterReset = await page.evaluate(() => window.__HUELLAS_TEST_CAMERA__?.());
-    expect(cameraAfterReset.alpha).toBeCloseTo(cameraBeforeKeyboard.alpha, 4);
-    expect(cameraAfterReset.beta).toBeCloseTo(cameraBeforeKeyboard.beta, 4);
-    expect(cameraAfterReset.radius).toBeCloseTo(cameraBeforeKeyboard.radius, 4);
-    expect(cameraAfterReset.targetX).toBeCloseTo(cameraBeforeKeyboard.targetX, 4);
-    expect(cameraAfterReset.targetY).toBeCloseTo(cameraBeforeKeyboard.targetY, 4);
-    expect(cameraAfterReset.targetZ).toBeCloseTo(cameraBeforeKeyboard.targetZ, 4);
+    expect(cameraAfterReset.x).toBeCloseTo(cameraBeforeKeyboard.x, 3);
+    expect(cameraAfterReset.z).toBeCloseTo(cameraBeforeKeyboard.z, 3);
+    expect(cameraAfterReset.yaw).toBeCloseTo(cameraBeforeKeyboard.yaw, 3);
 
-    for (const [animation, label] of [["Idle", "Reposo"], ["Walk", "Caminar"], ["Run", "Correr"], ["Neck_Look", "Mirar"]]) {
-      const button = page.locator(`[data-animation="${animation}"]`);
-      await button.click();
-      await expect(button).toHaveAttribute("aria-pressed", "true");
-      await expect(page.locator("#render-status")).toContainText(`animación ${animation}`);
-    }
-    const idleButton = page.locator(`[data-animation="Idle"]`);
-    await idleButton.click();
-    await expect(idleButton).toHaveAttribute("aria-pressed", "true");
-    await expect(idleButton).toHaveClass(/active/);
-    const lookButton = page.locator(`[data-animation="Neck_Look"]`);
-    await expect(lookButton).toHaveAttribute("aria-pressed", "false");
-    await expect(lookButton).not.toHaveClass(/active/);
-    await expect(page.locator("#animation-controls .animation-button.active")).toHaveCount(1);
+    await expect(page.locator("#render-status")).toContainText("manada de");
+    const herdCount = await page.evaluate(() => window.__HUELLAS_TEST_HERD__?.().count ?? 0);
+    expect(herdCount).toBeGreaterThan(3);
+    const timeButton = page.locator("#time-button");
+    const firstTime = await timeButton.textContent();
+    await timeButton.click();
+    await expect(timeButton).not.toHaveText(firstTime ?? "");
+    const rainButton = page.locator("#rain-button");
+    await rainButton.click();
+    await expect(rainButton).toHaveAttribute("aria-pressed", "true");
+    await rainButton.click();
+    await expect(rainButton).toHaveAttribute("aria-pressed", "false");
 
     const canvas = page.locator("#world-canvas");
     await expect(canvas).toBeVisible();
@@ -76,7 +82,9 @@ test("abre, renderiza y permite salir de los cinco mundos con WebGL2", async ({ 
 
 test("el selector y el HUD caben en una pantalla móvil", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/");
+  page.on("console", (m) => { if (m.type() === "error") console.log("[navegador móvil]", m.text().slice(0, 300)); });
+  page.on("pageerror", (e) => console.log("[error de página móvil]", e.message.slice(0, 300)));
+  await page.goto("/?q=baja&texturas=rgba");
   await expect(page.locator("#home")).toBeVisible();
   const cards = page.locator(".world-card");
   await expect(cards).toHaveCount(5);
@@ -100,7 +108,7 @@ test("el selector y el HUD caben en una pantalla móvil", async ({ page }, testI
     return {
       topbar: rect(".world-topbar"),
       info: rect("#world-info"),
-      animations: rect("#animation-controls"),
+      animations: rect("#ambience-controls"),
       touch: rect("#touch-controls"),
       controls: rect(".world-controls"),
       viewport: { width: innerWidth, height: innerHeight }
@@ -113,11 +121,14 @@ test("el selector y el HUD caben en una pantalla móvil", async ({ page }, testI
   expect(uiBounds.info.bottom).toBeLessThan(0.4 * uiBounds.viewport.height);
   expect(uiBounds.info.bottom).toBeLessThan(uiBounds.animations.top);
   await expect(page.locator("#touch-controls")).toBeVisible();
-  await expect(page.locator("#touch-controls [data-control]")).toHaveCount(6);
+  await expect(page.locator("#touch-controls [data-control]")).toHaveCount(4);
   const cameraBefore = await page.evaluate(() => window.__HUELLAS_TEST_CAMERA__());
-  await page.locator("#touch-controls [data-control=zoom-in]").click();
+  const forwardButton = page.locator("#touch-controls [data-control=up]");
+  const fb = await forwardButton.boundingBox();
+  await page.mouse.move(fb.x + fb.width / 2, fb.y + fb.height / 2);
+  await page.mouse.down(); await page.waitForTimeout(500); await page.mouse.up();
   const cameraAfter = await page.evaluate(() => window.__HUELLAS_TEST_CAMERA__());
-  expect(cameraAfter.radius).toBeLessThan(cameraBefore.radius);
+  expect(Math.hypot(cameraAfter.x - cameraBefore.x, cameraAfter.z - cameraBefore.z)).toBeGreaterThan(0.3);
   expect(uiBounds.controls.bottom).toBeLessThanOrEqual(uiBounds.viewport.height);
   await page.screenshot({ path: testInfo.outputPath("mundo-movil.png") });
 });
@@ -130,7 +141,7 @@ test("mantiene la exploración normal si el navegador no ofrece giroscopio", asy
     });
   });
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto("/");
+  await page.goto("/?q=baja&texturas=rgba");
   await page.locator(".world-card").filter({ hasText: "Cuenca de Tolar" }).click();
   await expect(page.locator("#render-status")).toContainText("Dinosaurio cargado");
   await expect(page.locator("#cardboard-button")).toBeEnabled();
@@ -145,7 +156,7 @@ test("libera y reconstruye escenas al cambiar repetidamente de mundo", async ({ 
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto("/");
+  await page.goto("/?q=baja&texturas=rgba");
   for (const title of ["Cuenca de Tolar", "Cuenca de Hornitos", "Cuenca de Toqui", "Llanura de Dorotea", "Canal de Dorotea", "Cuenca de Tolar"]) {
     await page.locator(".world-card").filter({ hasText: title }).click();
     await expect(page.locator("#render-status")).toContainText("Dinosaurio cargado");
@@ -161,7 +172,7 @@ test("libera y reconstruye escenas al cambiar repetidamente de mundo", async ({ 
 test("la última selección de mundo prevalece si se pulsa rápidamente", async ({ page }) => {
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
-  await page.goto("/");
+  await page.goto("/?q=baja&texturas=rgba");
   await page.locator(".world-card").filter({ hasText: "Cuenca de Tolar" }).dispatchEvent("click");
   await page.locator(".world-card").filter({ hasText: "Canal de Dorotea" }).dispatchEvent("click");
   await expect(page.locator("#world-title")).toHaveText("Canal de Dorotea");

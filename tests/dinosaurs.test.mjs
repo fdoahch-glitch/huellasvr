@@ -23,7 +23,7 @@ function readGlb(buffer) {
 
 test("incluye exactamente los cinco modelos originales y sus esqueletos", async () => {
   for (const [file, species, expectedGitBlob] of models) {
-    const bytes = await readFile(new URL("../public/models/" + file, import.meta.url));
+    const bytes = await readFile(new URL("../fuentes/models/" + file, import.meta.url));
     const gitBlobHash = createHash("sha1")
       .update(Buffer.concat([Buffer.from("blob " + bytes.length + "\0"), bytes]))
       .digest("hex");
@@ -39,7 +39,7 @@ test("incluye exactamente los cinco modelos originales y sus esqueletos", async 
 });
 
 test("el Chilesaurus conserva también su clip Run_Dino", async () => {
-  const bytes = await readFile(new URL("../public/models/chilesaurus.glb", import.meta.url));
+  const bytes = await readFile(new URL("../fuentes/models/chilesaurus.glb", import.meta.url));
   const gltf = readGlb(bytes);
   assert.ok(gltf.animations.some((animation) => animation.name === "Run_Dino"));
 });

@@ -1,8 +1,18 @@
 /// <reference types="vite/client" />
-import { ArcRotateCamera, Engine, Scene, Vector3, PointerEventTypes, type Observer, type PointerInfo } from "@babylonjs/core";
-import { worlds, type WorldId } from "./domain/worlds";
+import { Engine, KhronosTextureContainer2, Scene, ScenePerformancePriority, TransformNode, Vector3, PointerEventTypes, type Observer, type PointerInfo } from "@babylonjs/core";
+import { worlds, getWorld, type WorldId } from "./domain/worlds";
+import { terrainHeight } from "./worlds/common/ProceduralWorld";
 import { buildWorld } from "./worlds/WorldFactory";
-import { loadDinosaur, type DinosaurAnimation, type LoadedDinosaur } from "./dinosaurs/DinosaurManager";
+import { createHerd, type Herd } from "./dinosaurs/Herd";
+import { createInfoCard, createFootButton, SPECIES_INFO, type InfoCard } from "./dinosaurs/InfoCard";
+import { createAmbience, timeLabel, type Ambience } from "./worlds/common/Ambience";
+import { quality } from "./quality";
+import { decorateWithAssets } from "./worlds/common/EnvAssets";
+import { applyPhotoreal, type PhotoLook } from "./worlds/common/Photoreal";
+import { bringToLife, type Life } from "./worlds/common/Life";
+import { startPoint } from "./worlds/common/ProceduralWorld";
+
+
 import { setupWorldControls, type WorldControls } from "./controls/WorldControls";
 import "./styles.css";
 
@@ -25,9 +35,13 @@ let performanceMeasuring = false;
 let engine: Engine | null = null;
 let scene: Scene | null = null;
 let activeWorld: WorldId | null = null;
-let activeDinosaur: LoadedDinosaur | null = null;
+let activeHerd: Herd | null = null;
+let activeCard: InfoCard | null = null;
+let activeAmbience: Ambience | null = null;
+let activeLook: PhotoLook | null = null;
+let activeLife: Life | null = null;
+let activeRetake: (() => void) | null = null;
 let worldControls: WorldControls | null = null;
-let cameraHome: { alpha: number; beta: number; radius: number; target: Vector3 } | null = null;
 let worldLoadSequence = 0;
 let pointerObserver: Observer<PointerInfo> | null = null;
 
@@ -56,30 +70,72 @@ async function ensureEngine(): Promise<void> {
   engine = new Engine(canvas, true, {
     preserveDrawingBuffer: false,
     stencil: true,
+    // no guardar en la memoria del procesador una copia de cada textura y malla por si se pierde el contexto
+    // (si Windows reinicia la tarjeta gráfica, la página se recarga sola)
+    doNotHandleContextLost: true,
     adaptToDeviceRatio: true,
     antialias: true,
     powerPreference: "high-performance"
   });
+  if (import.meta.env.DEV) Object.defineProperty(window, "__HUELLAS_TEST_GPU__", { configurable: true, value: () => {
+    const tex = engine!.getLoadedTexturesCache(); let px = 0;
+    let compressed = 0;
+    for (const t of tex) { const c = !!(t as unknown as { _compression?: string })._compression || (t.format >= 0x83f0 && t.format <= 0x9800); if (c) compressed++; px += (t.width || 0) * (t.height || 0) * (t.isCube ? 6 : 1) * (t.generateMipMaps || c ? 4 / 3 : 1) * (c ? 0.25 : 1); }
+    return { textures: tex.length, compressed, textureMB: Math.round(px * 4 / 1e6), scenes: engine!.scenes.length, width: engine!.getRenderWidth(), height: engine!.getRenderHeight(), scaling: engine!.getHardwareScalingLevel(),
+      meshes: engine!.scenes[0]?.meshes.length ?? 0, materials: engine!.scenes[0]?.materials.length ?? 0, drawCalls: (engine as unknown as { _drawCalls?: { current: number } })._drawCalls?.current ?? -1 };
+  } });
   if (!(engine as Engine & { webGLVersion?: number }).webGLVersion || (engine as Engine & { webGLVersion?: number }).webGLVersion! < 2) {
     engine.dispose(); engine = null;
     throw new Error("Este navegador no ha creado un contexto WebGL2. Prueba con un navegador actualizado y aceleración gráfica habilitada.");
   }
-  engine.setHardwareScalingLevel(Math.min(1.5, Math.max(1, window.devicePixelRatio > 1.5 ? 1.25 : 1)));
+  KhronosTextureContainer2.URLConfig = {   // decodificador de texturas KTX2 servido desde el propio sitio (sirve sin internet en el APK)
+    jsDecoderModule: assetHref("ktx2/babylon.ktx2Decoder.js"),
+    wasmUASTCToASTC: assetHref("ktx2/uastc_astc.wasm"), wasmUASTCToBC7: assetHref("ktx2/uastc_bc7.wasm"),
+    wasmUASTCToRGBA_UNORM: assetHref("ktx2/uastc_rgba8_unorm_v2.wasm"), wasmUASTCToRGBA_SRGB: assetHref("ktx2/uastc_rgba8_srgb_v2.wasm"),
+    wasmUASTCToR8_UNORM: assetHref("ktx2/uastc_r8_unorm.wasm"), wasmUASTCToRG8_UNORM: assetHref("ktx2/uastc_rg8_unorm.wasm"),
+    jsMSCTranscoder: assetHref("ktx2/msc_basis_transcoder.js"), wasmMSCTranscoder: assetHref("ktx2/msc_basis_transcoder.wasm"),
+    wasmZSTDDecoder: assetHref("ktx2/zstddec.wasm")
+  };
+  // ?texturas=rgba descomprime las texturas al cargar (solo para diagnóstico o pruebas en equipos sin tarjeta gráfica)
+  if (new URLSearchParams(location.search).get("texturas") === "rgba") KhronosTextureContainer2.DefaultDecoderOptions.forceRGBA = true;
+  fitResolution();
+  canvas.addEventListener("webglcontextlost", () => window.setTimeout(() => window.location.reload(), 500));
   window.addEventListener("resize", resize);
   document.addEventListener("visibilitychange", onVisibility);
 }
 
-function resize(): void { engine?.resize(); }
+function assetHref(path: string): string { return new URL(`${import.meta.env.BASE_URL}${path}`, document.baseURI).href; }
+/** Resolución de dibujo: nítida en pantallas normales, sin dibujar millones de píxeles de más en pantallas 4K. */
+function fitResolution(): void {
+  if (!engine) return;
+  const dpr = window.devicePixelRatio || 1, css = Math.max(1, window.innerWidth * window.innerHeight);
+  const budget = quality.level === "alta" ? 4.2e6 : quality.level === "media" ? 2.4e6 : 1.3e6;   // píxeles por cuadro
+  const byBudget = Math.sqrt((css * dpr * dpr) / budget);
+  engine.setHardwareScalingLevel(Math.min(2.5, Math.max(1, byBudget, dpr > 1.5 ? 1.25 : 1)));
+}
+/** Como mucho unos 60 cuadros por segundo: en monitores de 120 o 144 Hz la tarjeta no trabaja el doble para nada. */
+let lastFrame = 0;
+function renderFrame(): void {
+  const now = performance.now();
+  if (now - lastFrame < 1000 / 61) return;
+  lastFrame = now; scene?.render();
+}
+function resize(): void { fitResolution(); engine?.resize(); }
 function onVisibility(): void {
   if (!engine) return;
   if (document.hidden) engine.stopRenderLoop();
-  else if (scene) engine.runRenderLoop(() => scene?.render());
+  else if (scene) engine.runRenderLoop(renderFrame);
 }
 
 async function enterWorld(id: WorldId): Promise<void> {
   if (performanceMeasuring) return;
   const loadStartedAt = performance.now();
   const requestId = ++worldLoadSequence;
+  const setReady = (ready: boolean) => {   // casco y medición solo cuando el mundo terminó de cargar
+    performanceButton.disabled = !ready;
+    const cb = document.querySelector<HTMLButtonElement>("#cardboard-button"); if (cb) cb.disabled = !ready;
+  };
+  setReady(false);
   try {
     status.textContent = "Construyendo paisaje…";
     await ensureEngine();
@@ -87,6 +143,9 @@ async function enterWorld(id: WorldId): Promise<void> {
     disposeWorld(false);
     activeWorld = id;
     const worldScene = new Scene(engine!);
+    // Babylon: sin búsqueda bajo el puntero al mover, estado de dibujo reutilizado entre cuadros
+    worldScene.performancePriority = ScenePerformancePriority.Intermediate;
+    worldScene.skipPointerMovePicking = true;
     scene = worldScene;
     const built = buildWorld(scene, id);
     // Only the small POI markers need ray-picking; skip terrain and decorative geometry.
@@ -94,35 +153,70 @@ async function enterWorld(id: WorldId): Promise<void> {
     scene.pointerDownPredicate = isLandmark;
     scene.pointerUpPredicate = isLandmark;
     scene.skipPointerMovePicking = true;
-    const dinosaur = await loadDinosaur(worldScene, id, built.root);
-    if (requestId !== worldLoadSequence) {
-      dinosaur.dispose();
-      return;
-    }
-    const controls = await setupWorldControls(worldScene, built.camera, canvas, built.root, status);
-    if (requestId !== worldLoadSequence) {
-      controls.dispose();
-      dinosaur.dispose();
-      return;
-    }
-    activeDinosaur = dinosaur;
+    const worldDef = getWorld(id);
+    let herd: Herd | null = null, card: InfoCard | null = null;
+    const foot = new Map<number, { seconds: number; activate: () => void }>();
+    const controls = await setupWorldControls(worldScene, canvas, status, {
+      groundHeight: (x, z) => terrainHeight(worldDef, x, z),
+      isGround: (mesh) => mesh.name === `${worldDef.id}-terrain`,
+      start: startPoint(built.habitat, built.terrain), lookAt: new Vector3(built.habitat.herd.center[0], 0, built.habitat.herd.center[1]), walkRadius: 30, dwellSeconds: 3,
+      hotspot: (mesh) => {
+        if (card && mesh === card.mesh) return card.visible ? { seconds: 1.5, activate: () => card!.hide() } : null;
+        const f = foot.get(mesh.uniqueId); if (f) return f;
+        const dino = herd?.dinoOf(mesh);
+        if (dino) return { seconds: 2.5, activate: () => { herd!.inspect(dino); card!.show(dino.species, dino.node.position); } };
+        return null;
+      }
+    });
+    if (requestId !== worldLoadSequence) { controls.dispose(); return; }
     worldControls = controls;
+    setReady(false);   // los controles habilitan el casco al crearse; se espera a que llegue la manada
+    status.textContent = "Plantando araucarias y helechos…";
+    await decorateWithAssets(worldScene, built.root, id, built.habitat, built.terrain, quality.factor, startPoint(built.habitat, built.terrain));
+    if (requestId !== worldLoadSequence) return;
+    status.textContent = "Llegando la manada…";
+    herd = await createHerd(worldScene, built.habitat, built.terrain, () => controls.camera.position, quality.factor);
+    if (requestId !== worldLoadSequence) { herd.dispose(); return; }
+    card = createInfoCard(worldScene, () => controls.camera);
+    status.textContent = "Ajustando luz y sombras…";
+    const baseDaylight = built.hemi.intensity;
+    const look = applyPhotoreal(worldScene, built, id, quality.level, () => herd!.dinos.flatMap((d) => d.node.getChildMeshes()));
+    const ambience = createAmbience(worldScene, built, () => controls.camera);
+    const life = bringToLife(worldScene, built, id, quality.level, () => controls.camera);
+    const retakeLight = () => window.setTimeout(() => look.retake(), 4500);   // la luz del cielo se vuelve a tomar al cambiar la hora
+    const footRoot = new TransformNode("foot-menu", worldScene);
+    const buttons = [
+      createFootButton(worldScene, "volver", "⬅ Volver", () => backButton.click()),
+      createFootButton(worldScene, "hora", timeLabel(ambience.mode) + " Hora", () => { const m = ambience.cycleTime(); buttons[1].setLabel(timeLabel(m) + " Hora"); syncWeatherButtons(); retakeLight(); }),
+      createFootButton(worldScene, "lluvia", "🌧 Lluvia", () => { const on = ambience.toggleRain(); buttons[2].setLabel(on ? "☂️ Parar" : "🌧 Lluvia"); syncWeatherButtons(); })
+    ];
+    buttons.forEach((b, i) => { b.mesh.parent = footRoot; b.mesh.position.set((i - 1) * 1.1, 0.12, -0.95); b.mesh.rotation.x = Math.PI / 2 - 0.3; foot.set(b.mesh.uniqueId, { seconds: 3, activate: b.activate }); });
+    worldScene.onBeforeRenderObservable.add(() => {
+      const dt = worldScene.getEngine().getDeltaTime() / 1000;
+      herd?.update(dt); ambience.update(dt); look.update(built.hemi.intensity / baseDaylight); life.update(dt, ambience.wind, ambience.night, ambience.rainAmount);
+      const c = controls.camera.position, yaw = controls.camera.rotationQuaternion ? controls.camera.rotationQuaternion.toEulerAngles().y : controls.camera.rotation.y;
+      footRoot.position.set(c.x, c.y - 1.6, c.z); footRoot.rotation.y = yaw;
+    });
+    activeHerd = herd; activeCard = card; activeAmbience = ambience; activeLook = look; activeLife = life; activeRetake = retakeLight;
     if (import.meta.env.DEV) {
+      Object.defineProperty(window, "__HUELLAS_TEST_PICK__", { configurable: true, value: (x: number, y: number) => { const r = worldScene.pick(x, y, (m) => m.isVisible && m.isEnabled(), false, controls.camera); return r?.hit ? { name: r.pickedMesh?.name, d: r.distance } : null; } });
+      Object.defineProperty(window, "__HUELLAS_TEST_CLEAR_VIEW__", { configurable: true, value: (keepDinos = false) => { if (!keepDinos) herd!.dinos.forEach((d) => d.node.setEnabled(false)); card!.hide(); } });
+      Object.defineProperty(window, "__HUELLAS_TEST_HERD__", { configurable: true, value: () => ({ count: herd!.dinos.length, dinos: herd!.debug(), look: look.info(), card: card!.visible }) });
       Object.defineProperty(window, "__HUELLAS_TEST_CAMERA__", {
         configurable: true,
-        value: () => { const target = built.camera.getTarget(); return { alpha: built.camera.alpha, beta: built.camera.beta, radius: built.camera.radius, targetX: target.x, targetY: target.y, targetZ: target.z, rigCameraCount: built.camera.rigCameras.length, rigMode: built.camera.cameraRigMode }; }
+        value: () => { const c = controls.camera, q = c.rotationQuaternion; const r = q ? q.toEulerAngles() : c.rotation;
+          return { x: c.position.x, y: c.position.y, z: c.position.z, yaw: r.y, pitch: r.x, ground: terrainHeight(worldDef, c.position.x, c.position.z), rigCameraCount: c._rigCameras.length, rigMode: c.cameraRigMode, cardboard: controls.isCardboard() }; }
       });
+
     }
-    cameraHome = { alpha: built.camera.alpha, beta: built.camera.beta, radius: built.camera.radius, target: built.camera.getTarget().clone() };
     const definition = worlds.find((item) => item.id === id)!;
     title.textContent = definition.title;
     subtitle.textContent = `${definition.species} · ${definition.period}`;
     infoTitle.textContent = "Bienvenido a " + definition.title;
-    infoCopy.textContent = definition.summary + " PC: WASD/flechas y arrastre con ratón; móvil: controles táctiles y gestos. En un casco sencillo para celular, abre esta página mediante HTTPS, activa Modo casco y acepta el permiso de movimiento para ver una imagen por ojo y mirar moviendo la cabeza. Selecciona un marcador dorado para explorar un hito."
+    infoCopy.textContent = definition.summary;
     evidenceTag.textContent = "Paisaje reconstruido a partir de evidencia";
     home.classList.add("hidden"); explorer.classList.remove("hidden");
     engine!.resize();
-    setActiveAnimationButton("Idle");
     if (pointerObserver !== null) scene.onPointerObservable.remove(pointerObserver);
     pointerObserver = scene.onPointerObservable.add((pointer) => {
       if (pointer.type !== PointerEventTypes.POINTERPICK || !pointer.pickInfo?.hit) return;
@@ -134,13 +228,19 @@ async function enterWorld(id: WorldId): Promise<void> {
       infoCopy.textContent = poi.description;
       evidenceTag.textContent = evidenceLabels[poi.evidence];
     });
-    engine!.runRenderLoop(() => scene?.render());
+    engine!.runRenderLoop(renderFrame);
     lastWorldLoadMs = performance.now() - loadStartedAt;
-    status.textContent = `Dinosaurio cargado · ${activeDinosaur.definition.displayName} · animación Idle`;
+    status.textContent = `Dinosaurio cargado · manada de ${herd.dinos.length} ${SPECIES_INFO[built.habitat.key].name} · mira o toca uno para ver su ficha`;
+    infoTitle.textContent = built.habitat.name;
+    infoCopy.textContent = built.habitat.welcome;
+    syncWeatherButtons();
+    canvas.addEventListener("pointerdown", startAudioOnce, { once: true });
+    setReady(true);
   } catch (error) {
     // A stale request must never dispose or hide a newer world.
     if (requestId !== worldLoadSequence) return;
     disposeWorld(false);
+    setReady(true);
     home.classList.remove("hidden"); explorer.classList.add("hidden");
     const message = error instanceof Error ? error.message : "No se pudo iniciar el escenario.";
     window.alert(message);
@@ -150,11 +250,14 @@ async function enterWorld(id: WorldId): Promise<void> {
 
 function disposeWorld(invalidatePendingLoads = true): void {
   if (invalidatePendingLoads) worldLoadSequence++;
-  if (import.meta.env.DEV) delete (window as Window & { __HUELLAS_TEST_CAMERA__?: () => { alpha: number; beta: number; radius: number; rigCameraCount: number; rigMode: number } }).__HUELLAS_TEST_CAMERA__;
+  if (import.meta.env.DEV) { const w = window as Window & { __HUELLAS_TEST_CAMERA__?: () => unknown; __HUELLAS_TEST_HERD__?: () => unknown }; delete w.__HUELLAS_TEST_CAMERA__; delete w.__HUELLAS_TEST_HERD__; delete (w as Window & { __HUELLAS_TEST_CLEAR_VIEW__?: unknown }).__HUELLAS_TEST_CLEAR_VIEW__; }
   worldControls?.dispose();
   worldControls = null;
-  activeDinosaur?.dispose();
-  activeDinosaur = null;
+  activeHerd?.dispose(); activeHerd = null;
+  activeCard?.dispose(); activeCard = null;
+  activeAmbience?.dispose(); activeAmbience = null;
+  activeLook?.dispose(); activeLook = null;
+  activeLife?.dispose(); activeLife = null; activeRetake = null;
   if (scene) {
     if (pointerObserver !== null) scene.onPointerObservable.remove(pointerObserver);
     pointerObserver = null;
@@ -163,7 +266,6 @@ function disposeWorld(invalidatePendingLoads = true): void {
   }
   if (engine) engine.stopRenderLoop();
   activeWorld = null;
-  cameraHome = null;
 }
 
 performanceButton.addEventListener("click", async () => {
@@ -268,36 +370,27 @@ backButton.addEventListener("click", () => {
   explorer.classList.add("hidden");
   home.classList.remove("hidden");
 });
-const animationButtons = [...document.querySelectorAll<HTMLButtonElement>("[data-animation]")];
-function setActiveAnimationButton(animation: DinosaurAnimation): void {
-  for (const button of animationButtons) {
-    const active = button.dataset.animation === animation;
-    button.classList.toggle("active", active);
-    button.setAttribute("aria-pressed", String(active));
-  }
+// ---------- Hora, lluvia, sonido y calidad ----------
+const timeButton = document.querySelector<HTMLButtonElement>("#time-button");
+const rainButton = document.querySelector<HTMLButtonElement>("#rain-button");
+const soundButton = document.querySelector<HTMLButtonElement>("#sound-button");
+const qualityButton = document.querySelector<HTMLButtonElement>("#quality-button");
+function syncWeatherButtons(): void {
+  if (!activeAmbience) return;
+  if (timeButton) timeButton.textContent = timeLabel(activeAmbience.mode);
+  if (rainButton) rainButton.setAttribute("aria-pressed", String(activeAmbience.raining));
+  if (soundButton) soundButton.textContent = activeAmbience.muted ? "🔇" : "🔊";
 }
-animationButtons.forEach((button) => {
-  button.addEventListener("click", () => {
-    const animation = button.dataset.animation as DinosaurAnimation | undefined;
-    if (!animation || !activeDinosaur) return;
-    if (!activeDinosaur.play(animation)) {
-      status.textContent = `Animación ${animation} no disponible`;
-      return;
-    }
-    setActiveAnimationButton(animation);
-    status.textContent = `Dinosaurio cargado · ${activeDinosaur.definition.displayName} · animación ${animation}`;
-  });
-});
+function startAudioOnce(): void { activeAmbience?.startAudio(); }
+timeButton?.addEventListener("click", () => { activeAmbience?.cycleTime(); syncWeatherButtons(); activeRetake?.(); });
+rainButton?.addEventListener("click", () => { activeAmbience?.toggleRain(); syncWeatherButtons(); });
+soundButton?.addEventListener("click", () => { activeAmbience?.toggleSound(); syncWeatherButtons(); });
+if (qualityButton) {
+  qualityButton.textContent = "⚙ " + quality.level;
+  qualityButton.addEventListener("click", () => { const level = quality.next(); qualityButton.textContent = "⚙ " + level; if (activeWorld) void enterWorld(activeWorld); });
+}
 
-resetButton.addEventListener("click", () => {
-  const camera = scene?.activeCamera as ArcRotateCamera | null;
-  if (camera && cameraHome) {
-    camera.alpha = cameraHome.alpha;
-    camera.beta = cameraHome.beta;
-    camera.radius = cameraHome.radius;
-    camera.setTarget(cameraHome.target.clone());
-  }
-});
+resetButton.addEventListener("click", () => worldControls?.reset());
 window.addEventListener("pagehide", () => {
   disposeWorld();
   engine?.dispose();
