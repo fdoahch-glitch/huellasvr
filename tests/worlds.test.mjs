@@ -86,14 +86,22 @@ test("el terreno es continuo, el agua queda hundida y el centro es caminable", (
   }
 });
 
-test("la vegetación, rocas y montañas se agrupan en lotes de thin instances con color", async () => {
+test("la decoración usa los modelos GLB y texturas reales del original", async () => {
+  const { assetList, worldAssets } = await import("../src/domain/worldAssets.ts");
+  const { existsSync } = await import("node:fs");
+  const pub = (path) => new URL("../public/" + path, import.meta.url);
+  for (const [id, a] of Object.entries(worldAssets)) {
+    for (const spec of assetList(a)) assert.ok(existsSync(pub(spec.file)), id + ": falta " + spec.file);
+    for (const t of [a.ground.d, a.ground.n]) assert.ok(existsSync(pub(t)), id + ": falta " + t);
+    for (const f of ["bark.jpg", "leaf.jpg", "frond.png", "sky.jpg"]) assert.ok(existsSync(pub("textures/" + a.folder + "/" + f)), id + ": falta " + f);
+  }
+  const files = new Set(assetList(worldAssets.toqui).map((s) => s.file));
+  for (const f of ["models/veg/araucaria_adulta.glb", "models/veg/araucaria_joven.glb", "models/veg/fern_tripo.glb", "models/env/rock_07.glb", "models/env/dead_tree_trunk_02.glb"]) assert.ok(files.has(f), "Falta " + f);
+  const env = await readFile(new URL("../src/worlds/common/EnvAssets.ts", import.meta.url), "utf8");
+  assert.match(env, /thinInstanceSetBuffer\("matrix"/);
   const geometry = await readFile(new URL("../src/worlds/common/ProceduralWorld.ts", import.meta.url), "utf8");
-  assert.match(geometry, /function flushThinInstances\(/);
-  assert.match(geometry, /thinInstanceSetBuffer\("matrix"/);
-  assert.match(geometry, /thinInstanceSetBuffer\("color"/);
-  for (const shape of ["araucariaCrown", "treeFernCrown", "fern", "cycadCrown", "horsetail", "rock", "log"]) assert.ok(geometry.includes(shape), "Falta la forma " + shape);
-  assert.match(geometry, /mesh\.freezeWorldMatrix\(\)/);
   assert.match(geometry, /FOGMODE_EXP2/);
+  assert.match(geometry, /sky\.jpg/);
 });
 
 test("el ray picking se limita a hitos y omite eventos de movimiento", async () => {

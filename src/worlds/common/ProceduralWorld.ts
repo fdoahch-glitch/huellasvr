@@ -1,13 +1,16 @@
 import {
-  Color3, Color4, DirectionalLight, DynamicTexture, HemisphericLight, Matrix, Mesh, MeshBuilder,
-  Quaternion, Scene, StandardMaterial, Texture, TransformNode, Vector3, VertexData
+  Color3, Color4, DirectionalLight, DynamicTexture, HemisphericLight, Mesh, MeshBuilder,
+  Scene, StandardMaterial, Texture, TransformNode, Vector3, VertexData
 } from "@babylonjs/core";
 import type { WorldDefinition, WorldId } from "../../domain/worlds";
 import { getHabitat, type Habitat, type MountainRing } from "../../domain/habitats";
 import { buildHabitatTerrain, WATER_LEVEL, type HabitatTerrain } from "./HabitatTerrain";
+import { worldAssets } from "../../domain/worldAssets";
+import { makeTexturedForest } from "./EnvAssets";
 import { quality as qualitySetting } from "../../quality";
 
 const color = (hex: string) => Color3.FromHexString(hex);
+const assetUrl = (path: string) => new URL(`${import.meta.env.BASE_URL}${path}`, document.baseURI).href;
 const seeded = (seed: number) => () => {
   seed = (seed * 1664525 + 1013904223) >>> 0;
   return seed / 4294967296;
@@ -39,14 +42,15 @@ function material(scene: Scene, name: string, hex: string, roughness = 1): Stand
 
 // ---------------------------------------------------------------- terreno
 function makeTerrain(scene: Scene, root: TransformNode, world: WorldDefinition, terrain: HabitatTerrain): Mesh {
-  const N = terrain.segments, S = terrain.size, cell = S / N;
+  const N = terrain.segments, S = terrain.size, cell = S / N, G = worldAssets[world.id].ground;
   const positions: number[] = [], indices: number[] = [], colors: number[] = [], uvs: number[] = [];
   for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
     const k = j * (N + 1) + i, px = -S / 2 + i * cell, pz = -S / 2 + j * cell;
     const elevation = terrain.heights[k];
     positions.push(px, elevation, pz);
-    uvs.push(px / 4, pz / 4);
-    colors.push(terrain.colors[k * 3], terrain.colors[k * 3 + 1], terrain.colors[k * 3 + 2], 1);
+    uvs.push(px, pz);
+    // el color del terreno se reparte sobre la textura real (dividida por su color medio, como en el original)
+    colors.push(terrain.colors[k * 3] / G.mean[0], terrain.colors[k * 3 + 1] / G.mean[1], terrain.colors[k * 3 + 2] / G.mean[2], 1);
     if (i < N && j < N) { const a = k, b = k + N + 1; indices.push(a, b, a + 1, b, b + 1, a + 1); }
   }
   const mesh = new Mesh(`${world.id}-terrain`, scene);
@@ -59,6 +63,10 @@ function makeTerrain(scene: Scene, root: TransformNode, world: WorldDefinition, 
   groundMaterial.backFaceCulling = false;
   groundMaterial.twoSidedLighting = true;
   groundMaterial.specularColor = new Color3(0.03, 0.03, 0.03);
+  const detail = new Texture(assetUrl(G.d), scene), relief = new Texture(assetUrl(G.n), scene);
+  for (const t of [detail, relief]) { t.uScale = t.vScale = 1 / G.size; t.anisotropicFilteringLevel = 8; }
+  groundMaterial.diffuseTexture = detail;
+  if (qualitySetting.level !== "baja") { groundMaterial.bumpTexture = relief; relief.level = 0.7; } else { relief.dispose(); detail.anisotropicFilteringLevel = 1; }
   mesh.material = groundMaterial;
   mesh.useVertexColors = true;
   mesh.parent = root;
@@ -121,8 +129,12 @@ function makeSky(scene: Scene, root: TransformNode, world: WorldDefinition, h: H
   }
   dome.setVerticesData("color", cols);
   const skyMat = new StandardMaterial(`sky-mat-${world.id}`, scene);
-  skyMat.disableLighting = true; skyMat.emissiveColor = Color3.White(); skyMat.fogEnabled = false; skyMat.backFaceCulling = false;
-  dome.material = skyMat; dome.useVertexColors = true; dome.isPickable = false; dome.infiniteDistance = true; dome.parent = root;
+  skyMat.disableLighting = true; skyMat.emissiveColor = Color3.Black(); skyMat.diffuseColor = Color3.White(); skyMat.fogEnabled = false; skyMat.backFaceCulling = false;
+  // cielo fotográfico de cada mundo (el mismo del original); el degradado queda de respaldo mientras carga
+  const skyTex = new Texture(assetUrl(`textures/${worldAssets[world.id].folder}/sky.jpg`), scene, true, true);
+  skyTex.wrapU = Texture.WRAP_ADDRESSMODE; skyTex.wrapV = Texture.CLAMP_ADDRESSMODE; skyTex.vScale = 1.46; skyTex.vOffset = -0.05;   // nubes desde unos 5° sobre el horizonte
+  skyMat.emissiveTexture = skyTex; skyMat.diffuseColor = Color3.Black();
+  dome.material = skyMat; dome.useVertexColors = false; dome.isPickable = false; dome.infiniteDistance = true; dome.parent = root;
   // nubes que se mueven
   const ct = new DynamicTexture(`clouds-${world.id}`, { width: 1024, height: 256 }, scene, true);
   const g = ct.getContext() as CanvasRenderingContext2D, rand = seeded(77);
@@ -140,7 +152,7 @@ function makeSky(scene: Scene, root: TransformNode, world: WorldDefinition, h: H
   clouds.position.y = 120;
   const cm = new StandardMaterial(`clouds-mat-${world.id}`, scene);
   cm.diffuseTexture = ct; cm.useAlphaFromDiffuseTexture = true; cm.opacityTexture = ct; cm.disableLighting = true; cm.emissiveColor = Color3.White(); cm.fogEnabled = false; cm.backFaceCulling = false; cm.alpha = 0.75;
-  clouds.material = cm; clouds.isPickable = false; clouds.parent = root;
+  clouds.material = cm; clouds.isPickable = false; clouds.parent = root; clouds.isVisible = false;   // las nubes vienen en la foto del cielo
   return { dome, clouds };
 }
 
@@ -201,134 +213,6 @@ function makeMountains(scene: Scene, root: TransformNode, world: WorldDefinition
   return { mesh, smokeTop: V && V.smoke ? new Vector3(vx, V.h * 0.82, vz) : null };
 }
 
-// ---------------------------------------------------------------- vegetación (estilo Babylon, formas propias de cada planta)
-type InstanceTransform = { position: Vector3; scaling: Vector3; rotation?: Vector3; tint?: number };
-
-function flushThinInstances(_scene: Scene, root: TransformNode, name: string, materialRef: StandardMaterial, transforms: InstanceTransform[], base: Mesh): Mesh | null {
-  if (!transforms.length) { base.dispose(); return null; }
-  const mesh = base; mesh.name = name;
-  const matrices = new Float32Array(transforms.length * 16), tints = new Float32Array(transforms.length * 4);
-  transforms.forEach((item, index) => {
-    const rotation = item.rotation ?? Vector3.Zero();
-    Matrix.Compose(item.scaling, Quaternion.RotationYawPitchRoll(rotation.y, rotation.x, rotation.z), item.position).copyToArray(matrices, index * 16);
-    const t = item.tint ?? 1; tints.set([t, t * (0.97 + (index % 5) * 0.012), t * 0.94, 1], index * 4);
-  });
-  mesh.thinInstanceSetBuffer("matrix", matrices, 16, true);
-  mesh.thinInstanceSetBuffer("color", tints, 4, true);
-  mesh.thinInstanceRefreshBoundingInfo(true);
-  mesh.material = materialRef;
-  mesh.parent = root;
-  mesh.isPickable = false;
-  mesh.freezeWorldMatrix();
-  return mesh;
-}
-const merge = (parts: Mesh[], name: string) => Mesh.MergeMeshes(parts, true, true, undefined, false, false) ?? (() => { const m = new Mesh(name); return m; })();
-
-/** Formas base (altura 1) de cada planta. */
-function plantGeometry(scene: Scene) {
-  const p = (m: Mesh, x: number, y: number, z: number, sx: number, sy: number, sz: number, rx = 0, ry = 0, rz = 0) => { m.position.set(x, y, z); m.scaling.set(sx, sy, sz); m.rotation.set(rx, ry, rz); return m; };
-  const sphere = () => MeshBuilder.CreateSphere("s", { diameter: 1, segments: 6 }, scene);
-  const cyl = (top: number, bottom: number, t = 7) => MeshBuilder.CreateCylinder("c", { height: 1, diameterTop: top, diameterBottom: bottom, tessellation: t }, scene);
-  // Araucaria adulta: tronco alto y copa en forma de paraguas en lo alto
-  const araucariaTrunk = p(cyl(0.035, 0.07), 0, 0.5, 0, 1, 1, 1);
-  const crownParts: Mesh[] = [p(sphere(), 0, 0.9, 0, 0.36, 0.1, 0.36), p(sphere(), 0, 0.97, 0, 0.2, 0.08, 0.2)];
-  for (let i = 0; i < 7; i++) { const a = i / 7 * Math.PI * 2; crownParts.push(p(sphere(), Math.cos(a) * 0.17, 0.86, Math.sin(a) * 0.17, 0.15, 0.07, 0.15)); }
-  const araucariaCrown = merge(crownParts, "araucaria-crown");
-  // Araucaria joven: forma de cono con ramas hasta el suelo
-  const youngParts: Mesh[] = [];
-  for (let i = 0; i < 6; i++) youngParts.push(p(cyl(0, 0.62 - i * 0.09, 9), 0, 0.12 + i * 0.15, 0, 1, 0.26, 1));
-  const youngCrown = merge(youngParts, "young-araucaria");
-  const youngTrunk = p(cyl(0.03, 0.06), 0, 0.15, 0, 1, 0.3, 1);
-  // Helecho arborescente: tronco y corona de frondas
-  const treeFernTrunk = p(cyl(0.12, 0.16), 0, 0.5, 0, 1, 1, 1);
-  const frondParts: Mesh[] = [];
-  for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2; frondParts.push(p(sphere(), Math.sin(a) * 0.42, 0.98, Math.cos(a) * 0.42, 0.18, 0.04, 0.85, 0.35, a, 0)); }
-  const treeFernCrown = merge(frondParts, "tree-fern-crown");
-  // Helecho bajo
-  const fernParts: Mesh[] = [];
-  for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2 + (i % 2) * 0.2; fernParts.push(p(sphere(), Math.sin(a) * 0.32, 0.42, Math.cos(a) * 0.32, 0.2, 0.05, 0.85, -0.75, a, 0)); }
-  const fern = merge(fernParts, "fern");
-  // Cícada: tronco corto y grueso con hojas rígidas
-  const cycadTrunk = p(cyl(0.22, 0.3), 0, 0.25, 0, 1, 0.5, 1);
-  const cycadParts: Mesh[] = [];
-  for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; cycadParts.push(p(MeshBuilder.CreateBox("b", { size: 1 }, scene), Math.sin(a) * 0.32, 0.72, Math.cos(a) * 0.32, 0.08, 0.02, 0.75, -0.55, a, 0)); }
-  const cycadCrown = merge(cycadParts, "cycad-crown");
-  // Cola de caballo (Equisetum): tallos finos y rectos
-  const horseParts: Mesh[] = [];
-  for (let i = 0; i < 9; i++) { const a = i * 2.4, r = 0.04 + (i % 3) * 0.06; horseParts.push(p(cyl(0.025, 0.04, 5), Math.cos(a) * r, 0.45 + (i % 3) * 0.05, Math.sin(a) * r, 1, 0.9 + (i % 3) * 0.1, 1, Math.cos(a) * 0.12, 0, Math.sin(a) * 0.12)); }
-  const horsetail = merge(horseParts, "horsetail");
-  const rock = MeshBuilder.CreatePolyhedron("rock", { type: 3, size: 0.6, flat: true }, scene);
-  const log = p(cyl(0.18, 0.24, 8), 0, 0.12, 0, 1, 1, 1, 0, 0, Math.PI / 2);
-  const logMerged = merge([log], "log");
-  return { araucariaTrunk, araucariaCrown, youngCrown, youngTrunk, treeFernTrunk, treeFernCrown, fern, cycadTrunk, cycadCrown, horsetail, rock, log: logMerged };
-}
-
-function makeVegetation(scene: Scene, root: TransformNode, world: WorldDefinition, h: Habitat, terrain: HabitatTerrain, quality: number): void {
-  const rand = seeded(world.id.length * 733 + h.terrain.seed);
-  const V = h.vegetation, G = plantGeometry(scene);
-  const leaf = material(scene, `leaf-${world.id}`, V.leaf), bark = material(scene, `bark-${world.id}`, V.bark), rockMat = material(scene, `rock-${world.id}`, V.rock);
-  const fernMat = material(scene, `fern-${world.id}`, V.leaf); fernMat.diffuseColor = color(V.leaf).scale(1.12); fernMat.backFaceCulling = false;
-  const horseMat = material(scene, `horsetail-${world.id}`, "#6f8a3c");
-  const logMat = material(scene, `log-${world.id}`, "#7a6a58");
-  const herdC = h.herd.center;
-  const spots: [number, number][] = [];
-  const place = (n: number, rMin: number, rMax: number, opt: { water?: number; clump?: number; keepHerd?: number } = {}) => {
-    const out: [number, number, number][] = [], count = Math.round(n * quality), local: [number, number][] = [];
-    for (let t = 0; t < count * 16 && out.length < count; t++) {
-      let x: number, z: number;
-      if (opt.clump && local.length && rand() < opt.clump) { const q = local[Math.floor(rand() * local.length)], b = rand() * 6.283, d = 0.6 + rand() * 2; x = q[0] + Math.cos(b) * d; z = q[1] + Math.sin(b) * d; }
-      else { const a = rand() * 6.283, r = rMin + Math.sqrt(rand()) * (rMax - rMin); x = Math.cos(a) * r; z = Math.sin(a) * r; }
-      if (Math.abs(x) > 140 || Math.abs(z) > 140) continue;
-      if (terrain.waterDistance(x, z) < (opt.water ?? 2)) continue;
-      if (opt.keepHerd && Math.hypot(x - herdC[0], z - herdC[1]) < opt.keepHerd) continue;
-      if (Math.hypot(x, z) < 2.5) continue;
-      out.push([x, terrain.heightAt(x, z), z]); local.push([x, z]); spots.push([x, z]);
-    }
-    return out;
-  };
-  const trunks: InstanceTransform[] = [], crowns: InstanceTransform[] = [], youngT: InstanceTransform[] = [], youngC: InstanceTransform[] = [];
-  const tfT: InstanceTransform[] = [], tfC: InstanceTransform[] = [], ferns: InstanceTransform[] = [], cyT: InstanceTransform[] = [], cyC: InstanceTransform[] = [];
-  const horse: InstanceTransform[] = [], rocks: InstanceTransform[] = [], logs: InstanceTransform[] = [];
-  const tint = () => 0.82 + rand() * 0.32;
-  const araucaria = (pts: [number, number, number][]) => pts.forEach(([x, y, z]) => { const s = 15 + rand() * 12, r = rand() * 6.28;
-    trunks.push({ position: new Vector3(x, y - 0.2, z), scaling: new Vector3(s, s, s), rotation: new Vector3(0, r, 0) });
-    crowns.push({ position: new Vector3(x, y - 0.2, z), scaling: new Vector3(s, s, s), rotation: new Vector3(0, r, 0), tint: tint() }); });
-  const young = (pts: [number, number, number][]) => pts.forEach(([x, y, z]) => { const s = 3.5 + rand() * 5;
-    youngT.push({ position: new Vector3(x, y, z), scaling: new Vector3(s, s, s) });
-    youngC.push({ position: new Vector3(x, y, z), scaling: new Vector3(s * 0.85, s, s * 0.85), rotation: new Vector3(0, rand() * 6.28, 0), tint: tint() }); });
-  const treeFern = (pts: [number, number, number][]) => pts.forEach(([x, y, z]) => { const s = 2.2 + rand() * 3.2;
-    tfT.push({ position: new Vector3(x, y, z), scaling: new Vector3(s * 0.7, s, s * 0.7) });
-    tfC.push({ position: new Vector3(x, y, z), scaling: new Vector3(s * 1.1, s, s * 1.1), rotation: new Vector3(0, rand() * 6.28, 0), tint: tint() }); });
-  // dentro del área de 60 m
-  araucaria(place(V.near.araucaria, 12, 30, { water: 4, keepHerd: 10 }));
-  young(place(V.near.youngAraucaria, 8, 30, { water: 3, keepHerd: 8 }));
-  treeFern(place(V.near.treeFern, 5, 30, { water: 2, clump: 0.4 }));
-  place(V.near.fern, 3, 30, { water: 1.2, clump: 0.65 }).forEach(([x, y, z]) => { const s = 0.7 + rand() * 1.1; ferns.push({ position: new Vector3(x, y, z), scaling: new Vector3(s * 1.2, s, s * 1.2), rotation: new Vector3(0, rand() * 6.28, 0), tint: tint() }); });
-  place(V.near.cycad, 4, 30, { water: 2, clump: 0.3 }).forEach(([x, y, z]) => { const s = 0.9 + rand() * 1.3;
-    cyT.push({ position: new Vector3(x, y, z), scaling: new Vector3(s, s, s) }); cyC.push({ position: new Vector3(x, y, z), scaling: new Vector3(s * 1.3, s, s * 1.3), rotation: new Vector3(0, rand() * 6.28, 0), tint: tint() }); });
-  place(V.near.horsetail, 2.5, 30, { water: 0.6, clump: 0.7 }).forEach(([x, y, z]) => { const s = 0.6 + rand() * 0.9; horse.push({ position: new Vector3(x, y, z), scaling: new Vector3(s, s, s), rotation: new Vector3(0, rand() * 6.28, 0), tint: tint() }); });
-  place(V.near.rocks, 5, 44, { water: 0.5 }).forEach(([x, y, z], i) => { const s = 0.4 + rand() * 1.1; rocks.push({ position: new Vector3(x, y + s * 0.08, z), scaling: new Vector3(s * 1.2, s * 0.6, s), rotation: new Vector3(0, i * 0.73, 0), tint: tint() }); });
-  place(V.near.pebbles, 2, 32, { water: -1 }).forEach(([x, y, z], i) => { const s = 0.12 + rand() * 0.3; rocks.push({ position: new Vector3(x, y + s * 0.1, z), scaling: new Vector3(s * 1.3, s * 0.6, s), rotation: new Vector3(0, i, 0), tint: tint() }); });
-  place(V.near.logs, 6, 34, { water: 1.5 }).forEach(([x, y, z]) => { const s = 3 + rand() * 4; logs.push({ position: new Vector3(x, y, z), scaling: new Vector3(s, 1 + rand() * 0.5, 1 + rand() * 0.5), rotation: new Vector3(0, rand() * 6.28, 0), tint: tint() }); });
-  // anillo de bosque: borde natural del área y paisaje lejano
-  araucaria(place(V.ring.araucaria, V.ringMin, 130, { water: 5 }));
-  young(place(V.ring.youngAraucaria, V.ringMin - 4, 120, { water: 3 }));
-  treeFern(place(V.ring.treeFern, V.ringMin - 8, 110, { water: 2, clump: 0.5 }));
-
-  flushThinInstances(scene, root, `araucaria-trunks-${world.id}`, bark, trunks, G.araucariaTrunk);
-  flushThinInstances(scene, root, `araucaria-crowns-${world.id}`, leaf, crowns, G.araucariaCrown);
-  flushThinInstances(scene, root, `young-araucaria-trunks-${world.id}`, bark, youngT, G.youngTrunk);
-  flushThinInstances(scene, root, `young-araucaria-${world.id}`, leaf, youngC, G.youngCrown);
-  flushThinInstances(scene, root, `tree-fern-trunks-${world.id}`, bark, tfT, G.treeFernTrunk);
-  flushThinInstances(scene, root, `tree-fern-fronds-${world.id}`, fernMat, tfC, G.treeFernCrown);
-  flushThinInstances(scene, root, `ferns-${world.id}`, fernMat, ferns, G.fern);
-  flushThinInstances(scene, root, `cycad-trunks-${world.id}`, bark, cyT, G.cycadTrunk);
-  flushThinInstances(scene, root, `cycad-leaves-${world.id}`, fernMat, cyC, G.cycadCrown);
-  flushThinInstances(scene, root, `horsetails-${world.id}`, horseMat, horse, G.horsetail);
-  flushThinInstances(scene, root, `rocks-${world.id}`, rockMat, rocks, G.rock);
-  flushThinInstances(scene, root, `logs-${world.id}`, logMat, logs, G.log);
-}
-
 // ---------------------------------------------------------------- hitos educativos (dentro del área caminable)
 function addLandmark(scene: Scene, root: TransformNode, world: WorldDefinition, index: number, poi: WorldDefinition["landmarks"][number], markerMat: StandardMaterial, terrain: HabitatTerrain): Mesh {
   let x = poi.position[0], z = poi.position[2];
@@ -345,6 +229,16 @@ function addLandmark(scene: Scene, root: TransformNode, world: WorldDefinition, 
   orb.position.set(poi.position[0], groundY + 1.7, poi.position[2]); orb.material = markerMat; orb.parent = root;
   orb.metadata = marker.metadata; orb.isPickable = true;
   return marker;
+}
+
+/** Punto de partida: a unos 20 m del centro de la manada, mirándola, en suelo seco y dentro del área. */
+export function startPoint(habitat: Habitat, terrain: HabitatTerrain): Vector3 {
+  const [hx, hz] = habitat.herd.center, sp = habitat.herd.spread;
+  for (const ang of [0, 0.5, -0.5, 1, -1, 1.6, -1.6, Math.PI]) for (const d of [sp + 11, sp + 8, sp + 14]) {
+    const x = hx + Math.sin(ang) * d, z = hz + Math.cos(ang) * d;
+    if (Math.hypot(x, z) < 26 && terrain.waterDistance(x, z) > 2) return new Vector3(x, 0, z);
+  }
+  return new Vector3(0, 0, 16);
 }
 
 export interface BuiltWorld {
@@ -370,7 +264,7 @@ export function buildProceduralWorld(scene: Scene, world: WorldDefinition, quali
   const water = makeWater(scene, root, world, h, terrain);
   const sky = makeSky(scene, root, world, h);
   const mountains = makeMountains(scene, root, world, h.mountains);
-  makeVegetation(scene, root, world, h, terrain, quality);
+  makeTexturedForest(scene, root, world.id, h, terrain, quality, startPoint(h, terrain));
   world.landmarks.forEach((poi, i) => addLandmark(scene, root, world, i, poi, markerMat, terrain));
   return { scene, root, habitat: h, terrain, sky, water, smokeTop: mountains.smokeTop, hemi, sun };
 }

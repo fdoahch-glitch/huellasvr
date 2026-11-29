@@ -7,6 +7,10 @@ import { createHerd, type Herd } from "./dinosaurs/Herd";
 import { createInfoCard, createFootButton, SPECIES_INFO, type InfoCard } from "./dinosaurs/InfoCard";
 import { createAmbience, timeLabel, type Ambience } from "./worlds/common/Ambience";
 import { quality } from "./quality";
+import { decorateWithAssets } from "./worlds/common/EnvAssets";
+import { startPoint } from "./worlds/common/ProceduralWorld";
+
+
 import { setupWorldControls, type WorldControls } from "./controls/WorldControls";
 import "./styles.css";
 
@@ -85,6 +89,11 @@ async function enterWorld(id: WorldId): Promise<void> {
   if (performanceMeasuring) return;
   const loadStartedAt = performance.now();
   const requestId = ++worldLoadSequence;
+  const setReady = (ready: boolean) => {   // casco y medición solo cuando el mundo terminó de cargar
+    performanceButton.disabled = !ready;
+    const cb = document.querySelector<HTMLButtonElement>("#cardboard-button"); if (cb) cb.disabled = !ready;
+  };
+  setReady(false);
   try {
     status.textContent = "Construyendo paisaje…";
     await ensureEngine();
@@ -105,7 +114,7 @@ async function enterWorld(id: WorldId): Promise<void> {
     const controls = await setupWorldControls(worldScene, canvas, status, {
       groundHeight: (x, z) => terrainHeight(worldDef, x, z),
       isGround: (mesh) => mesh.name === `${worldDef.id}-terrain`,
-      start: new Vector3(0, 0, 16), lookAt: new Vector3(0, 0, -10), walkRadius: 30, dwellSeconds: 3,
+      start: startPoint(built.habitat, built.terrain), lookAt: new Vector3(built.habitat.herd.center[0], 0, built.habitat.herd.center[1]), walkRadius: 30, dwellSeconds: 3,
       hotspot: (mesh) => {
         if (card && mesh === card.mesh) return card.visible ? { seconds: 1.5, activate: () => card!.hide() } : null;
         const f = foot.get(mesh.uniqueId); if (f) return f;
@@ -116,6 +125,10 @@ async function enterWorld(id: WorldId): Promise<void> {
     });
     if (requestId !== worldLoadSequence) { controls.dispose(); return; }
     worldControls = controls;
+    setReady(false);   // los controles habilitan el casco al crearse; se espera a que llegue la manada
+    status.textContent = "Plantando araucarias y helechos…";
+    await decorateWithAssets(worldScene, built.root, id, built.habitat, built.terrain, quality.factor, startPoint(built.habitat, built.terrain));
+    if (requestId !== worldLoadSequence) return;
     status.textContent = "Llegando la manada…";
     herd = await createHerd(worldScene, built.habitat, built.terrain, () => controls.camera.position, quality.factor);
     if (requestId !== worldLoadSequence) { herd.dispose(); return; }
@@ -137,6 +150,7 @@ async function enterWorld(id: WorldId): Promise<void> {
     activeHerd = herd; activeCard = card; activeAmbience = ambience;
     if (import.meta.env.DEV) {
       Object.defineProperty(window, "__HUELLAS_TEST_PICK__", { configurable: true, value: (x: number, y: number) => { const r = worldScene.pick(x, y, (m) => m.isVisible && m.isEnabled(), false, controls.camera); return r?.hit ? { name: r.pickedMesh?.name, d: r.distance } : null; } });
+      Object.defineProperty(window, "__HUELLAS_TEST_CLEAR_VIEW__", { configurable: true, value: (keepDinos = false) => { if (!keepDinos) herd!.dinos.forEach((d) => d.node.setEnabled(false)); card!.hide(); } });
       Object.defineProperty(window, "__HUELLAS_TEST_HERD__", { configurable: true, value: () => ({ count: herd!.dinos.length, dinos: herd!.debug() }) });
       Object.defineProperty(window, "__HUELLAS_TEST_CAMERA__", {
         configurable: true,
@@ -171,10 +185,12 @@ async function enterWorld(id: WorldId): Promise<void> {
     infoCopy.textContent = built.habitat.welcome;
     syncWeatherButtons();
     canvas.addEventListener("pointerdown", startAudioOnce, { once: true });
+    setReady(true);
   } catch (error) {
     // A stale request must never dispose or hide a newer world.
     if (requestId !== worldLoadSequence) return;
     disposeWorld(false);
+    setReady(true);
     home.classList.remove("hidden"); explorer.classList.add("hidden");
     const message = error instanceof Error ? error.message : "No se pudo iniciar el escenario.";
     window.alert(message);
@@ -184,7 +200,7 @@ async function enterWorld(id: WorldId): Promise<void> {
 
 function disposeWorld(invalidatePendingLoads = true): void {
   if (invalidatePendingLoads) worldLoadSequence++;
-  if (import.meta.env.DEV) { const w = window as Window & { __HUELLAS_TEST_CAMERA__?: () => unknown; __HUELLAS_TEST_HERD__?: () => unknown }; delete w.__HUELLAS_TEST_CAMERA__; delete w.__HUELLAS_TEST_HERD__; }
+  if (import.meta.env.DEV) { const w = window as Window & { __HUELLAS_TEST_CAMERA__?: () => unknown; __HUELLAS_TEST_HERD__?: () => unknown }; delete w.__HUELLAS_TEST_CAMERA__; delete w.__HUELLAS_TEST_HERD__; delete (w as Window & { __HUELLAS_TEST_CLEAR_VIEW__?: unknown }).__HUELLAS_TEST_CLEAR_VIEW__; }
   worldControls?.dispose();
   worldControls = null;
   activeHerd?.dispose(); activeHerd = null;

@@ -248,10 +248,10 @@ export async function setupWorldControls(
   skip?.addEventListener("click", onSkip);
 
   // ---------- Cada cuadro ----------
-  let dwell = 0, anchor: Vector3 | null = null, anchorMesh: AbstractMesh | null = null, cooldown = 0;
+  let dwell = 0, anchor: Vector3 | null = null, anchorMesh: AbstractMesh | null = null, lastActivated: AbstractMesh | null = null, cooldown = 0;
   const forward = new Vector3();
   const renderObserver: Observer<Scene> = scene.onBeforeRenderObservable.add(() => {
-    const dt = Math.min(0.1, scene.getEngine().getDeltaTime() / 1000);
+    const dt = Math.min(0.25, scene.getEngine().getDeltaTime() / 1000);
 
     // orientación del casco, calibrada para empezar mirando hacia donde miraba la cámara
     if (cardboard && lastOrientation) {
@@ -287,10 +287,12 @@ export async function setupWorldControls(
     let target: Vector3 | null = null, spotMesh: AbstractMesh | null = null, need = dwellNeeded;
     if (!drag && !cooldown) {
       // lo primero que toca la mirada: un objeto activable o el suelo (un cerro tapa lo que está detrás)
-      const pick = scene.pickWithRay(camera.getForwardRay(60), (m) => m.isEnabled() && m.isVisible !== false && (options.isGround(m) || !!options.hotspot?.(m)), false);
+      const pick = scene.pickWithRay(camera.getForwardRay(60), (m) => m.isEnabled() && m.isVisible !== false && !(m.metadata as { infoCard?: boolean } | null)?.infoCard && (options.isGround(m) || !!options.hotspot?.(m)), false);   // la ficha se cierra tocándola o sola; la mirada la atraviesa
       if (pick?.hit && pick.pickedMesh && !options.isGround(pick.pickedMesh)) { spotMesh = pick.pickedMesh; need = options.hotspot!(spotMesh)!.seconds; }
       else if (pick?.hit && pick.pickedPoint && !walkTarget && forward.y < -0.12 && insideArea(pick.pickedPoint.x, pick.pickedPoint.z) && pick.distance > 1.2) target = pick.pickedPoint;
     }
+    // lo que se acaba de activar (un dinosaurio) no se repite hasta que la mirada se va a otra cosa
+    if (!drag && !cooldown) { if (spotMesh && spotMesh === lastActivated) spotMesh = null; else lastActivated = null; }
     if (spotMesh) {
       if (spotMesh === anchorMesh) dwell += dt; else { dwell = 0; anchorMesh = spotMesh; }
       anchor = null;
@@ -304,7 +306,7 @@ export async function setupWorldControls(
     if (target && !walkTarget) { marker.isVisible = true; marker.position.set(target.x, target.y + 0.06, target.z); marker.scaling.setAll(0.6 + 0.4 * k); }
     else if (!walkTarget) marker.isVisible = false;
     if (k >= 1) {
-      if (anchorMesh) { const spot = options.hotspot?.(anchorMesh); anchorMesh = null; spot?.activate(); }
+      if (anchorMesh) { const spot = options.hotspot?.(anchorMesh); lastActivated = anchorMesh; anchorMesh = null; spot?.activate(); }
       else if (anchor) walkTo(anchor);
       dwell = 0; anchor = null; cooldown = 1;
     }

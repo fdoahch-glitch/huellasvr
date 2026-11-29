@@ -10,7 +10,10 @@ function detect(): QualityLevel {
   if (param === "baja" || param === "media" || param === "alta") return param;
   try { const saved = localStorage.getItem("huellasQ"); if (saved === "baja" || saved === "media" || saved === "alta") return saved; } catch { /* sin almacenamiento */ }
   const cores = navigator.hardwareConcurrency || 8, memory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory || 8;
-  return cores <= 4 || memory <= 3 ? "media" : "alta";
+  if (cores <= 4 || memory <= 3) return "baja";
+  // en celulares (y el casco) se parte en media: hay muchos modelos reales en pantalla; ⚙ permite subir a alta
+  const mobile = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) || navigator.maxTouchPoints > 1;
+  return mobile ? "media" : "alta";
 }
 
 let level: QualityLevel = detect();

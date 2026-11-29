@@ -108,8 +108,12 @@ export function createAmbience(scene: Scene, built: BuiltWorld, camera: () => Ca
     Color3.LerpToRef(cur.fog, T.fog ? Color3.FromHexString(T.fog) : baseFog, k, cur.fog);
     Color3.LerpToRef(cur.sunCol, T.sunCol ? Color3.FromHexString(T.sunCol) : baseSun, k, cur.sunCol);
     const gray = 1 - 0.38 * rain;
-    skyMat.emissiveColor.set(cur.sky.r * gray * tint[0], cur.sky.g * gray * tint[1], cur.sky.b * (1 - 0.3 * rain) * tint[2]);
-    cloudMat.emissiveColor.copyFrom(skyMat.emissiveColor); cloudMat.alpha = 0.75 + 0.2 * rain;
+    // el cielo es una foto: se tiñe con su color de difusión (con la luz apagada, eso es su brillo)
+    const skyR = cur.sky.r * gray * tint[0], skyG = cur.sky.g * gray * tint[1], skyB = cur.sky.b * (1 - 0.3 * rain) * tint[2];
+    if (skyMat.emissiveTexture) skyMat.emissiveTexture.level = (skyR + skyG + skyB) / 3;   // cielo fotográfico: se oscurece de noche y con lluvia
+    else skyMat.emissiveColor.set(skyR, skyG, skyB);
+    cloudMat.emissiveColor.set(skyR, skyG, skyB); cloudMat.alpha = 0.75 + 0.2 * rain;
+    built.sky.dome.rotation.y += t * 0.002;
     built.hemi.intensity = baseHemi * cur.light; built.sun.intensity = baseSunI * cur.sun; built.sun.diffuse.copyFrom(cur.sunCol);
     tmp.copyFrom(cur.fog); if (rain > 0.02) Color3.LerpToRef(tmp, Color3.FromHexString("#8d949c"), rain * 0.5 * (mode === "noche" ? 0.2 : 1), tmp);
     scene.fogColor.copyFrom(tmp); scene.fogDensity = h.fog.density * (1 + 1.4 * rain); scene.clearColor = new Color4(tmp.r, tmp.g, tmp.b, 1);
