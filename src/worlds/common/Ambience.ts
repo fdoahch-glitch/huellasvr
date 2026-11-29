@@ -49,7 +49,7 @@ export function createAmbience(scene: Scene, built: BuiltWorld, camera: () => Ca
   dropMesh.thinInstanceSetBuffer("matrix", dropBuf, 16, false); dropMesh.isVisible = false;
 
   // pterosaurios dando vueltas en lo alto
-  const ptMat = new StandardMaterial("ptero", scene); ptMat.diffuseColor = Color3.FromHexString("#4d4238"); ptMat.backFaceCulling = false; ptMat.specularColor = Color3.Black();
+  const ptMat = new StandardMaterial("ptero", scene); ptMat.diffuseColor = Color3.FromHexString("#8a7460"); ptMat.backFaceCulling = false; ptMat.specularColor = Color3.Black();
   const wingData = new VertexData(); wingData.positions = [0, 0, 0.5, 2.4, 0, -0.05, 0, 0, -0.6, 2.4, 0, -0.05, 2.9, 0, -0.75, 0, 0, -0.6]; wingData.indices = [0, 1, 2, 3, 4, 5];
   const n = [0, 0, 0] as number[]; VertexData.ComputeNormals(wingData.positions, wingData.indices, n); wingData.normals = n;
   const fliers = [0, 1, 2, 3].map((i) => {
@@ -116,7 +116,7 @@ export function createAmbience(scene: Scene, built: BuiltWorld, camera: () => Ca
     built.sky.dome.rotation.y += t * 0.002;
     built.hemi.intensity = baseHemi * cur.light; built.sun.intensity = baseSunI * cur.sun; built.sun.diffuse.copyFrom(cur.sunCol);
     tmp.copyFrom(cur.fog); if (rain > 0.02) Color3.LerpToRef(tmp, Color3.FromHexString("#8d949c"), rain * 0.5 * (mode === "noche" ? 0.2 : 1), tmp);
-    scene.fogColor.copyFrom(tmp); scene.fogDensity = h.fog.density * (1 + 1.4 * rain); scene.clearColor = new Color4(tmp.r, tmp.g, tmp.b, 1);
+    scene.fogColor.copyFrom(tmp); scene.fogDensity = h.fog.density * ((scene.metadata as { fogScale?: number } | null)?.fogScale ?? 1) * (1 + 1.4 * rain); scene.clearColor = new Color4(tmp.r, tmp.g, tmp.b, 1);
     stars.isVisible = moon.isVisible = cur.star > 0.02; starMat.alpha = cur.star; moonMat.alpha = cur.star;
     built.sky.clouds.rotation.y += t * 0.004;
     if (built.water.flow) built.water.flow.uOffset -= t * 0.06;

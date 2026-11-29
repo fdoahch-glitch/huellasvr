@@ -110,3 +110,13 @@ test("el ray picking se limita a hitos y omite eventos de movimiento", async () 
   assert.match(app, /scene\.pointerUpPredicate = isLandmark/);
   assert.match(app, /scene\.skipPointerMovePicking = true/);
 });
+
+test("fotorrealismo: PBR, luz del propio cielo, sombras y color propio por mundo", async () => {
+  const src = await readFile(new URL("../src/worlds/common/Photoreal.ts", import.meta.url), "utf8");
+  assert.match(src, /new PBRMaterial\(/);
+  assert.match(src, /new ReflectionProbe\(/);
+  assert.match(src, /new ShadowGenerator\(/);
+  assert.match(src, /TONEMAPPING_ACES/);
+  for (const id of ["tolar", "hornitos", "toqui", "dorotea-superior", "dorotea-inferior"]) assert.ok(src.includes(id.includes("-") ? `"${id}"` : `${id}:`), "Falta la corrección de color de " + id);
+  assert.match(src, /if \(level === "baja"\) return/, "En calidad baja no se cargan sombras ni PBR");
+});

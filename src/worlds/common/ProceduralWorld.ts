@@ -206,9 +206,15 @@ function makeMountains(scene: Scene, root: TransformNode, world: WorldDefinition
     colors.push(C.r, C.g, C.b, 1);
   }
   const mesh = new Mesh(`mountains-${world.id}`, scene);
-  const data = new VertexData(); data.positions = positions; data.indices = indices; data.normals = normals; data.colors = colors; data.applyToMesh(mesh, false);
+  // roca fotográfica sobre las laderas (el color de cada estrato se reparte dividiendo por el color medio de la foto)
+  const rockMean = [0.473, 0.423, 0.356], uvs: number[] = [];
+  for (let i = 0; i < positions.length; i += 3) uvs.push((positions[i] + positions[i + 2] * 0.35) / 14, (positions[i + 1] * 1.6 + positions[i + 2] * 0.35) / 14);
+  const useRock = qualitySetting.level !== "baja";
+  if (useRock) for (let i = 0; i < colors.length; i += 4) { colors[i] /= rockMean[0]; colors[i + 1] /= rockMean[1]; colors[i + 2] /= rockMean[2]; }
+  const data = new VertexData(); data.positions = positions; data.indices = indices; data.normals = normals; data.colors = colors; data.uvs = uvs; data.applyToMesh(mesh, false);
   const mat = new StandardMaterial(`mountains-mat-${world.id}`, scene);
   mat.diffuseColor = Color3.White(); mat.specularColor = Color3.Black(); mat.fogEnabled = false;
+  if (useRock) { const rock = new Texture(assetUrl("textures/ground/tx_stones_d.jpg"), scene); rock.anisotropicFilteringLevel = 4; mat.diffuseTexture = rock; }
   mesh.material = mat; mesh.useVertexColors = true; mesh.isPickable = false; mesh.parent = root; mesh.freezeWorldMatrix();
   return { mesh, smokeTop: V && V.smoke ? new Vector3(vx, V.h * 0.82, vz) : null };
 }

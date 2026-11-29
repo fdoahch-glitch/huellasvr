@@ -20,7 +20,7 @@ Actualizado: 29 de noviembre de 2026.
 - [x] **4. Ambiente** (`src/worlds/common/Ambience.ts`): día / atardecer / noche con estrellas y luna, lluvia, nubes en movimiento, corriente del río, pterosaurios, humo del volcán y sonido generado (viento, agua, lluvia, grillos, bramidos).
 - [x] **5. Ficha y menú en el mundo** (`src/dinosaurs/InfoCard.ts`): mirar un dinosaurio 2,5 s o tocarlo abre su ficha (nombre, tamaño comparado con un niño, dieta, lugar, época); botones a los pies (Volver, Hora, Lluvia) que se activan mirándolos 3 s. Calidad alta / media / baja (`src/quality.ts`).
 - [x] **5b. Recursos reales del original** (`src/domain/worldAssets.ts`, `src/worlds/common/EnvAssets.ts`): araucarias adultas y jóvenes y helechos de Tripo, helecho fern_02, rocas rock_07 y rock_09, guijarros y troncos caídos (GLB con thin instances); suelo con textura fotográfica y relieve por mundo; bosque de borde con corteza, follaje y frondas de cada mundo; cielo fotográfico. El jugador parte frente a su manada con la vista despejada. La calidad parte en media en celulares.
-- [ ] **6. Fotorrealismo.** Pendiente, en su propio paso.
+- [x] **6. Fotorrealismo** (`src/worlds/common/Photoreal.ts`): materiales físicos (PBR) en suelo, montañas, plantas, rocas, troncos y agua; luz ambiental tomada del cielo y montañas de cada mundo; sombras reales del sol en calidad media y alta; tono ACES y corrección de color propia por mundo; roca fotográfica en las cordilleras; hojas y frondas translúcidas a contraluz. En calidad baja se mantiene el modo liviano.
 - **Sin comprobar todavía:** celular físico con casco, rendimiento real en el Vivo 25 con 11–17 dinosaurios animados, y sonido en el dispositivo.
 
 ## Regla de avance

@@ -8,6 +8,7 @@ import { createInfoCard, createFootButton, SPECIES_INFO, type InfoCard } from ".
 import { createAmbience, timeLabel, type Ambience } from "./worlds/common/Ambience";
 import { quality } from "./quality";
 import { decorateWithAssets } from "./worlds/common/EnvAssets";
+import { applyPhotoreal, type PhotoLook } from "./worlds/common/Photoreal";
 import { startPoint } from "./worlds/common/ProceduralWorld";
 
 
@@ -36,6 +37,7 @@ let activeWorld: WorldId | null = null;
 let activeHerd: Herd | null = null;
 let activeCard: InfoCard | null = null;
 let activeAmbience: Ambience | null = null;
+let activeLook: PhotoLook | null = null;
 let worldControls: WorldControls | null = null;
 let worldLoadSequence = 0;
 let pointerObserver: Observer<PointerInfo> | null = null;
@@ -133,6 +135,9 @@ async function enterWorld(id: WorldId): Promise<void> {
     herd = await createHerd(worldScene, built.habitat, built.terrain, () => controls.camera.position, quality.factor);
     if (requestId !== worldLoadSequence) { herd.dispose(); return; }
     card = createInfoCard(worldScene, () => controls.camera);
+    status.textContent = "Ajustando luz y sombras…";
+    const baseDaylight = built.hemi.intensity;
+    const look = applyPhotoreal(worldScene, built, id, quality.level, () => herd!.dinos.flatMap((d) => d.node.getChildMeshes()));
     const ambience = createAmbience(worldScene, built, () => controls.camera);
     const footRoot = new TransformNode("foot-menu", worldScene);
     const buttons = [
@@ -143,15 +148,15 @@ async function enterWorld(id: WorldId): Promise<void> {
     buttons.forEach((b, i) => { b.mesh.parent = footRoot; b.mesh.position.set((i - 1) * 1.1, 0.12, -0.95); b.mesh.rotation.x = Math.PI / 2 - 0.3; foot.set(b.mesh.uniqueId, { seconds: 3, activate: b.activate }); });
     worldScene.onBeforeRenderObservable.add(() => {
       const dt = worldScene.getEngine().getDeltaTime() / 1000;
-      herd?.update(dt); ambience.update(dt);
+      herd?.update(dt); ambience.update(dt); look.update(built.hemi.intensity / baseDaylight);
       const c = controls.camera.position, yaw = controls.camera.rotationQuaternion ? controls.camera.rotationQuaternion.toEulerAngles().y : controls.camera.rotation.y;
       footRoot.position.set(c.x, c.y - 1.6, c.z); footRoot.rotation.y = yaw;
     });
-    activeHerd = herd; activeCard = card; activeAmbience = ambience;
+    activeHerd = herd; activeCard = card; activeAmbience = ambience; activeLook = look;
     if (import.meta.env.DEV) {
       Object.defineProperty(window, "__HUELLAS_TEST_PICK__", { configurable: true, value: (x: number, y: number) => { const r = worldScene.pick(x, y, (m) => m.isVisible && m.isEnabled(), false, controls.camera); return r?.hit ? { name: r.pickedMesh?.name, d: r.distance } : null; } });
       Object.defineProperty(window, "__HUELLAS_TEST_CLEAR_VIEW__", { configurable: true, value: (keepDinos = false) => { if (!keepDinos) herd!.dinos.forEach((d) => d.node.setEnabled(false)); card!.hide(); } });
-      Object.defineProperty(window, "__HUELLAS_TEST_HERD__", { configurable: true, value: () => ({ count: herd!.dinos.length, dinos: herd!.debug() }) });
+      Object.defineProperty(window, "__HUELLAS_TEST_HERD__", { configurable: true, value: () => ({ count: herd!.dinos.length, dinos: herd!.debug(), look: look.info(), card: card!.visible }) });
       Object.defineProperty(window, "__HUELLAS_TEST_CAMERA__", {
         configurable: true,
         value: () => { const c = controls.camera, q = c.rotationQuaternion; const r = q ? q.toEulerAngles() : c.rotation;
@@ -206,6 +211,7 @@ function disposeWorld(invalidatePendingLoads = true): void {
   activeHerd?.dispose(); activeHerd = null;
   activeCard?.dispose(); activeCard = null;
   activeAmbience?.dispose(); activeAmbience = null;
+  activeLook?.dispose(); activeLook = null;
   if (scene) {
     if (pointerObserver !== null) scene.onPointerObservable.remove(pointerObserver);
     pointerObserver = null;

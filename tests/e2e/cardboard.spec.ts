@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 test("Cardboard mode enables stereo, follows phone orientation and exits cleanly", async ({ page }) => {
+  test.setTimeout(300_000);   // el modo casco dibuja dos veces la escena y aquí se renderiza por software
   await page.addInitScript(() => {
     Object.defineProperty(window, "DeviceOrientationEvent", {
       configurable: true,
