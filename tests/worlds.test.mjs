@@ -93,7 +93,7 @@ test("la decoración usa los modelos GLB y texturas reales del original", async 
   for (const [id, a] of Object.entries(worldAssets)) {
     for (const spec of assetList(a)) assert.ok(existsSync(pub(spec.file)), id + ": falta " + spec.file);
     for (const t of [a.ground.d, a.ground.n]) assert.ok(existsSync(pub(t)), id + ": falta " + t);
-    for (const f of ["bark.jpg", "leaf.jpg", "frond.png", "sky.jpg"]) assert.ok(existsSync(pub("textures/" + a.folder + "/" + f)), id + ": falta " + f);
+    for (const f of ["bark.jpg", "leaf.jpg", "frond.png"]) assert.ok(existsSync(pub("textures/" + a.folder + "/" + f)), id + ": falta " + f);
   }
   const files = new Set(assetList(worldAssets.toqui).map((s) => s.file));
   for (const f of ["models/veg/araucaria_adulta.glb", "models/veg/araucaria_joven.glb", "models/veg/fern_tripo.glb", "models/env/rock_07.glb", "models/env/dead_tree_trunk_02.glb"]) assert.ok(files.has(f), "Falta " + f);
@@ -101,7 +101,10 @@ test("la decoración usa los modelos GLB y texturas reales del original", async 
   assert.match(env, /thinInstanceSetBuffer\("matrix"/);
   const geometry = await readFile(new URL("../src/worlds/common/ProceduralWorld.ts", import.meta.url), "utf8");
   assert.match(geometry, /FOGMODE_EXP2/);
-  assert.match(geometry, /sky\.jpg/);
+  const sky = await readFile(new URL("../src/worlds/common/Sky.ts", import.meta.url), "utf8");
+  assert.match(sky, /new SkyMaterial\(/, "Cielo con dispersión atmosférica");
+  const life = await readFile(new URL("../src/worlds/common/Life.ts", import.meta.url), "utf8");
+  for (const piece of ["WindPlugin", "CloudShadowPlugin", "clearCoat", "dragonfly", "ParticleSystem"]) assert.ok(life.includes(piece), "Falta " + piece);
 });
 
 test("el ray picking se limita a hitos y omite eventos de movimiento", async () => {

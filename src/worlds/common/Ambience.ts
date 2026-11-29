@@ -9,7 +9,7 @@ import type { BuiltWorld } from "./ProceduralWorld";
  * lluvia, nubes que se mueven, corriente del río, pterosaurios, humo del volcán y sonido.
  */
 export interface Ambience {
-  readonly mode: TimeOfDay; readonly raining: boolean; readonly muted: boolean;
+  readonly mode: TimeOfDay; readonly raining: boolean; readonly muted: boolean; readonly wind: number; readonly rainAmount: number; readonly night: number;
   cycleTime: () => TimeOfDay; toggleRain: () => boolean; toggleSound: () => boolean; startAudio: () => void;
   update: (dt: number) => void; dispose: () => void;
 }
@@ -26,7 +26,8 @@ export function createAmbience(scene: Scene, built: BuiltWorld, camera: () => Ca
   let mode: TimeOfDay = h.tod, rainOn = false, rain = 0, muted = false;
   const baseFog = Color3.FromHexString(h.fog.color), baseSun = built.sun.diffuse.clone(), baseHemi = built.hemi.intensity, baseSunI = built.sun.intensity;
   const cur = { sky: new Color3(...TOD[mode].sky), light: TOD[mode].light, sun: TOD[mode].sun, star: TOD[mode].star, fog: baseFog.clone(), sunCol: baseSun.clone() };
-  const skyMat = built.sky.dome.material as StandardMaterial, cloudMat = built.sky.clouds.material as StandardMaterial, tint = h.sky.tint;
+  const dayElevation = built.sky.sunElevation;
+  let elevation = mode === "noche" ? -0.3 : mode === "atardecer" ? 0.05 : dayElevation, dusk = mode === "atardecer" ? 1 : 0, clock = 0, wind = 0.3;
 
   // estrellas y luna
   const starMat = new StandardMaterial("stars", scene); starMat.disableLighting = true; starMat.emissiveColor = Color3.White(); starMat.fogEnabled = false; starMat.alpha = 0;
@@ -49,7 +50,7 @@ export function createAmbience(scene: Scene, built: BuiltWorld, camera: () => Ca
   dropMesh.thinInstanceSetBuffer("matrix", dropBuf, 16, false); dropMesh.isVisible = false;
 
   // pterosaurios dando vueltas en lo alto
-  const ptMat = new StandardMaterial("ptero", scene); ptMat.diffuseColor = Color3.FromHexString("#8a7460"); ptMat.backFaceCulling = false; ptMat.specularColor = Color3.Black();
+  const ptMat = new StandardMaterial("ptero", scene); ptMat.diffuseColor = Color3.FromHexString("#8a7460"); ptMat.emissiveColor = Color3.FromHexString("#3a3026"); ptMat.backFaceCulling = false; ptMat.specularColor = Color3.Black();
   const wingData = new VertexData(); wingData.positions = [0, 0, 0.5, 2.4, 0, -0.05, 0, 0, -0.6, 2.4, 0, -0.05, 2.9, 0, -0.75, 0, 0, -0.6]; wingData.indices = [0, 1, 2, 3, 4, 5];
   const n = [0, 0, 0] as number[]; VertexData.ComputeNormals(wingData.positions, wingData.indices, n); wingData.normals = n;
   const fliers = [0, 1, 2, 3].map((i) => {
@@ -107,19 +108,18 @@ export function createAmbience(scene: Scene, built: BuiltWorld, camera: () => Ca
     cur.light += (T.light * (1 - 0.3 * rain) - cur.light) * k; cur.sun += (T.sun * (1 - 0.6 * rain) - cur.sun) * k; cur.star += (T.star - cur.star) * k;
     Color3.LerpToRef(cur.fog, T.fog ? Color3.FromHexString(T.fog) : baseFog, k, cur.fog);
     Color3.LerpToRef(cur.sunCol, T.sunCol ? Color3.FromHexString(T.sunCol) : baseSun, k, cur.sunCol);
-    const gray = 1 - 0.38 * rain;
-    // el cielo es una foto: se tiñe con su color de difusión (con la luz apagada, eso es su brillo)
-    const skyR = cur.sky.r * gray * tint[0], skyG = cur.sky.g * gray * tint[1], skyB = cur.sky.b * (1 - 0.3 * rain) * tint[2];
-    if (skyMat.emissiveTexture) skyMat.emissiveTexture.level = (skyR + skyG + skyB) / 3;   // cielo fotográfico: se oscurece de noche y con lluvia
-    else skyMat.emissiveColor.set(skyR, skyG, skyB);
-    cloudMat.emissiveColor.set(skyR, skyG, skyB); cloudMat.alpha = 0.75 + 0.2 * rain;
-    built.sky.dome.rotation.y += t * 0.002;
+    // el sol baja de verdad al atardecer y se esconde de noche (el cielo físico cambia solo de color)
+    const kSlow = 1 - Math.exp(-t * 0.9);
+    elevation += ((mode === "noche" ? -0.3 : mode === "atardecer" ? 0.05 : dayElevation) - elevation) * kSlow;
+    dusk += ((mode === "atardecer" ? 1 : 0) - dusk) * kSlow;
+    built.sky.setState(elevation, dusk, cur.star, rain);
+    // viento con ráfagas (más fuerte con lluvia): mueve plantas, nubes y partículas
+    clock += t; wind = 0.3 + 0.2 * Math.sin(clock * 0.13) + 0.12 * Math.sin(clock * 0.41 + 1) + 0.6 * rain;
+    built.sky.update(t, wind);
     built.hemi.intensity = baseHemi * cur.light; built.sun.intensity = baseSunI * cur.sun; built.sun.diffuse.copyFrom(cur.sunCol);
     tmp.copyFrom(cur.fog); if (rain > 0.02) Color3.LerpToRef(tmp, Color3.FromHexString("#8d949c"), rain * 0.5 * (mode === "noche" ? 0.2 : 1), tmp);
     scene.fogColor.copyFrom(tmp); scene.fogDensity = h.fog.density * ((scene.metadata as { fogScale?: number } | null)?.fogScale ?? 1) * (1 + 1.4 * rain); scene.clearColor = new Color4(tmp.r, tmp.g, tmp.b, 1);
     stars.isVisible = moon.isVisible = cur.star > 0.02; starMat.alpha = cur.star; moonMat.alpha = cur.star;
-    built.sky.clouds.rotation.y += t * 0.004;
-    if (built.water.flow) built.water.flow.uOffset -= t * 0.06;
     // lluvia
     dropMesh.isVisible = rain > 0.03;
     if (dropMesh.isVisible) {
@@ -147,7 +147,7 @@ export function createAmbience(scene: Scene, built: BuiltWorld, camera: () => Ca
   const M = new Matrix();
 
   return {
-    get mode() { return mode; }, get raining() { return rainOn; }, get muted() { return muted; },
+    get mode() { return mode; }, get wind() { return wind; }, get rainAmount() { return rain; }, get night() { return cur.star; }, get raining() { return rainOn; }, get muted() { return muted; },
     cycleTime: () => { const order: TimeOfDay[] = ["dia", "atardecer", "noche"]; mode = order[(order.indexOf(mode) + 1) % 3]; return mode; },
     toggleRain: () => (rainOn = !rainOn),
     toggleSound: () => { muted = !muted; startAudio(); return !muted; },

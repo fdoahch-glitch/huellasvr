@@ -7,6 +7,7 @@ import { getHabitat, type Habitat, type MountainRing } from "../../domain/habita
 import { buildHabitatTerrain, WATER_LEVEL, type HabitatTerrain } from "./HabitatTerrain";
 import { worldAssets } from "../../domain/worldAssets";
 import { makeTexturedForest } from "./EnvAssets";
+import { makeRealSky, type SkyRig } from "./Sky";
 import { quality as qualitySetting } from "../../quality";
 
 const color = (hex: string) => Color3.FromHexString(hex);
@@ -120,41 +121,6 @@ function makeWater(scene: Scene, root: TransformNode, world: WorldDefinition, h:
 }
 
 // ---------------------------------------------------------------- cielo
-function makeSky(scene: Scene, root: TransformNode, world: WorldDefinition, h: Habitat): { dome: Mesh; clouds: Mesh } {
-  const dome = MeshBuilder.CreateSphere(`sky-${world.id}`, { diameter: 820, segments: 24, sideOrientation: Mesh.BACKSIDE }, scene);
-  const top = color(h.sky.top), hor = color(h.sky.horizon), pos = dome.getVerticesData("position")!, cols: number[] = [];
-  for (let i = 0; i < pos.length; i += 3) {
-    const t = smooth(-0.02, 0.55, pos[i + 1] / 410); const c = Color3.Lerp(hor, top, t);
-    cols.push(c.r, c.g, c.b, 1);
-  }
-  dome.setVerticesData("color", cols);
-  const skyMat = new StandardMaterial(`sky-mat-${world.id}`, scene);
-  skyMat.disableLighting = true; skyMat.emissiveColor = Color3.Black(); skyMat.diffuseColor = Color3.White(); skyMat.fogEnabled = false; skyMat.backFaceCulling = false;
-  // cielo fotográfico de cada mundo (el mismo del original); el degradado queda de respaldo mientras carga
-  const skyTex = new Texture(assetUrl(`textures/${worldAssets[world.id].folder}/sky.jpg`), scene, true, true);
-  skyTex.wrapU = Texture.WRAP_ADDRESSMODE; skyTex.wrapV = Texture.CLAMP_ADDRESSMODE; skyTex.vScale = 1.46; skyTex.vOffset = -0.05;   // nubes desde unos 5° sobre el horizonte
-  skyMat.emissiveTexture = skyTex; skyMat.diffuseColor = Color3.Black();
-  dome.material = skyMat; dome.useVertexColors = false; dome.isPickable = false; dome.infiniteDistance = true; dome.parent = root;
-  // nubes que se mueven
-  const ct = new DynamicTexture(`clouds-${world.id}`, { width: 1024, height: 256 }, scene, true);
-  const g = ct.getContext() as CanvasRenderingContext2D, rand = seeded(77);
-  g.clearRect(0, 0, 1024, 256);
-  for (let i = 0; i < 30; i++) {
-    const cx = rand() * 1024, cy = 50 + rand() * 150, w = 60 + rand() * 140;
-    for (const o of [-1024, 0, 1024]) for (let k = 0; k < 6; k++) {
-      const px = cx + o + (rand() - 0.5) * w, py = cy + (rand() - 0.5) * 18, r = w * (0.2 + rand() * 0.25);
-      const gr = g.createRadialGradient(px, py, 1, px, py, r); gr.addColorStop(0, "rgba(255,255,255,0.6)"); gr.addColorStop(1, "rgba(255,255,255,0)");
-      g.fillStyle = gr; g.beginPath(); g.ellipse(px, py, r, r * 0.45, 0, 0, Math.PI * 2); g.fill();
-    }
-  }
-  ct.update(); ct.hasAlpha = true; ct.wrapU = Texture.WRAP_ADDRESSMODE;
-  const clouds = MeshBuilder.CreateCylinder(`clouds-${world.id}`, { height: 150, diameter: 760, tessellation: 48, cap: Mesh.NO_CAP, sideOrientation: Mesh.BACKSIDE }, scene);
-  clouds.position.y = 120;
-  const cm = new StandardMaterial(`clouds-mat-${world.id}`, scene);
-  cm.diffuseTexture = ct; cm.useAlphaFromDiffuseTexture = true; cm.opacityTexture = ct; cm.disableLighting = true; cm.emissiveColor = Color3.White(); cm.fogEnabled = false; cm.backFaceCulling = false; cm.alpha = 0.75;
-  clouds.material = cm; clouds.isPickable = false; clouds.parent = root; clouds.isVisible = false;   // las nubes vienen en la foto del cielo
-  return { dome, clouds };
-}
 
 // ---------------------------------------------------------------- montañas 3D alrededor
 function makeMountains(scene: Scene, root: TransformNode, world: WorldDefinition, M: MountainRing): { mesh: Mesh; smokeTop: Vector3 | null } {
@@ -249,7 +215,7 @@ export function startPoint(habitat: Habitat, terrain: HabitatTerrain): Vector3 {
 
 export interface BuiltWorld {
   scene: Scene; root: TransformNode; habitat: Habitat; terrain: HabitatTerrain;
-  sky: { dome: Mesh; clouds: Mesh }; water: WaterSurfaces; smokeTop: Vector3 | null;
+  sky: SkyRig; water: WaterSurfaces; smokeTop: Vector3 | null;
   hemi: HemisphericLight; sun: DirectionalLight;
 }
 
@@ -268,7 +234,7 @@ export function buildProceduralWorld(scene: Scene, world: WorldDefinition, quali
   markerMat.emissiveColor = color("#8a6a1a");
   makeTerrain(scene, root, world, terrain);
   const water = makeWater(scene, root, world, h, terrain);
-  const sky = makeSky(scene, root, world, h);
+  const sky = makeRealSky(scene, root, world.id, h, sun);
   const mountains = makeMountains(scene, root, world, h.mountains);
   makeTexturedForest(scene, root, world.id, h, terrain, quality, startPoint(h, terrain));
   world.landmarks.forEach((poi, i) => addLandmark(scene, root, world, i, poi, markerMat, terrain));

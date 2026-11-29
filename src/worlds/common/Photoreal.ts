@@ -22,9 +22,9 @@ const GRADE: Record<WorldId, Grade> = {
   "dorotea-inferior": { exposure: 0.98, contrast: 1.18, saturation: 30, hue: 95, tintDensity: 12, fog: 0.45, env: 0.95 } // bosque húmedo, verdes intensos
 };
 
-const SKIP = /^(sky|clouds|star|moon|rain|smoke|info-card|foot-|reticle|walk-|gaze|poi-|dino-hit|dino-shadow|mountains-haze)/;
+const SKIP = /^(sky|clouds|star|moon|rain|smoke|ptero|ripple|dragonfly|info-card|foot-|reticle|walk-|gaze|poi-|dino-hit|dino-shadow|mountains-haze)/;
 
-export interface PhotoLook { update: (daylight: number) => void; info: () => { pbr: number; casters: number; environment: boolean }; dispose: () => void }
+export interface PhotoLook { update: (daylight: number) => void; retake: () => void; info: () => { pbr: number; casters: number; environment: boolean }; dispose: () => void }
 
 export function applyPhotoreal(scene: Scene, built: BuiltWorld, id: WorldId, level: QualityLevel, casters: () => AbstractMesh[]): PhotoLook {
   const G = GRADE[id];
@@ -36,11 +36,8 @@ export function applyPhotoreal(scene: Scene, built: BuiltWorld, id: WorldId, lev
   ip.colorCurves!.globalSaturation = G.saturation; ip.colorCurves!.globalHue = G.hue; ip.colorCurves!.globalDensity = G.tintDensity;
   ip.vignetteEnabled = false;
   scene.metadata = { ...(scene.metadata ?? {}), fogScale: G.fog }; scene.fogDensity *= G.fog;   // Ambience respeta esta escala
-  // el cielo es una foto: no se le aplica tono ni contraste
-  const skyMat = built.sky.dome.material as StandardMaterial;
-  skyMat.imageProcessingConfiguration = new ImageProcessingConfiguration(); skyMat.imageProcessingConfiguration.applyByPostProcess = false;
 
-  if (level === "baja") return { update: () => undefined, info: () => ({ pbr: 0, casters: 0, environment: false }), dispose: () => undefined };
+  if (level === "baja") return { update: () => undefined, retake: () => undefined, info: () => ({ pbr: 0, casters: 0, environment: false }), dispose: () => undefined };
 
   // ---- materiales físicos
   const converted = new Map<Material, PBRMaterial>(), pbrs: PBRMaterial[] = [];
@@ -76,8 +73,8 @@ export function applyPhotoreal(scene: Scene, built: BuiltWorld, id: WorldId, lev
   // ---- luz ambiental desde el propio mundo: una sonda mira cielo, montañas y suelo una sola vez
   const probe = new ReflectionProbe(`env-${id}`, level === "alta" ? 256 : 128, scene, true, false);
   probe.position = new Vector3(0, 3, 0);
-  probe.renderList!.push(built.sky.dome);
-  scene.meshes.forEach((m) => { if (/^mountains-|-terrain$/.test(m.name)) probe.renderList!.push(m); });
+  probe.renderList!.push(built.sky.dome, built.sky.clouds);
+  // solo cielo y nubes: los materiales físicos leen esta misma sonda y no pueden dibujarse dentro de ella
   probe.refreshRate = RenderTargetTexture.REFRESHRATE_RENDER_ONCE;
   scene.environmentTexture = probe.cubeTexture;
   // se vuelve a tomar cuando el cielo y las texturas terminaron de cargar
@@ -110,6 +107,7 @@ export function applyPhotoreal(scene: Scene, built: BuiltWorld, id: WorldId, lev
       const k = Math.max(0.12, Math.min(1, daylight));
       for (const [p, e] of baseEnv) p.environmentIntensity = e * k;
     },
+    retake,
     info: () => ({ pbr: pbrs.length, casters: shadows?.getShadowMap()?.renderList?.length ?? 0, environment: !!scene.environmentTexture }),
     dispose: () => { window.clearTimeout(timer); shadows?.dispose(); probe.dispose(); }
   };

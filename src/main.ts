@@ -9,6 +9,7 @@ import { createAmbience, timeLabel, type Ambience } from "./worlds/common/Ambien
 import { quality } from "./quality";
 import { decorateWithAssets } from "./worlds/common/EnvAssets";
 import { applyPhotoreal, type PhotoLook } from "./worlds/common/Photoreal";
+import { bringToLife, type Life } from "./worlds/common/Life";
 import { startPoint } from "./worlds/common/ProceduralWorld";
 
 
@@ -38,6 +39,8 @@ let activeHerd: Herd | null = null;
 let activeCard: InfoCard | null = null;
 let activeAmbience: Ambience | null = null;
 let activeLook: PhotoLook | null = null;
+let activeLife: Life | null = null;
+let activeRetake: (() => void) | null = null;
 let worldControls: WorldControls | null = null;
 let worldLoadSequence = 0;
 let pointerObserver: Observer<PointerInfo> | null = null;
@@ -139,20 +142,22 @@ async function enterWorld(id: WorldId): Promise<void> {
     const baseDaylight = built.hemi.intensity;
     const look = applyPhotoreal(worldScene, built, id, quality.level, () => herd!.dinos.flatMap((d) => d.node.getChildMeshes()));
     const ambience = createAmbience(worldScene, built, () => controls.camera);
+    const life = bringToLife(worldScene, built, id, quality.level, () => controls.camera);
+    const retakeLight = () => window.setTimeout(() => look.retake(), 4500);   // la luz del cielo se vuelve a tomar al cambiar la hora
     const footRoot = new TransformNode("foot-menu", worldScene);
     const buttons = [
       createFootButton(worldScene, "volver", "⬅ Volver", () => backButton.click()),
-      createFootButton(worldScene, "hora", timeLabel(ambience.mode) + " Hora", () => { const m = ambience.cycleTime(); buttons[1].setLabel(timeLabel(m) + " Hora"); syncWeatherButtons(); }),
+      createFootButton(worldScene, "hora", timeLabel(ambience.mode) + " Hora", () => { const m = ambience.cycleTime(); buttons[1].setLabel(timeLabel(m) + " Hora"); syncWeatherButtons(); retakeLight(); }),
       createFootButton(worldScene, "lluvia", "🌧 Lluvia", () => { const on = ambience.toggleRain(); buttons[2].setLabel(on ? "☂️ Parar" : "🌧 Lluvia"); syncWeatherButtons(); })
     ];
     buttons.forEach((b, i) => { b.mesh.parent = footRoot; b.mesh.position.set((i - 1) * 1.1, 0.12, -0.95); b.mesh.rotation.x = Math.PI / 2 - 0.3; foot.set(b.mesh.uniqueId, { seconds: 3, activate: b.activate }); });
     worldScene.onBeforeRenderObservable.add(() => {
       const dt = worldScene.getEngine().getDeltaTime() / 1000;
-      herd?.update(dt); ambience.update(dt); look.update(built.hemi.intensity / baseDaylight);
+      herd?.update(dt); ambience.update(dt); look.update(built.hemi.intensity / baseDaylight); life.update(dt, ambience.wind, ambience.night, ambience.rainAmount);
       const c = controls.camera.position, yaw = controls.camera.rotationQuaternion ? controls.camera.rotationQuaternion.toEulerAngles().y : controls.camera.rotation.y;
       footRoot.position.set(c.x, c.y - 1.6, c.z); footRoot.rotation.y = yaw;
     });
-    activeHerd = herd; activeCard = card; activeAmbience = ambience; activeLook = look;
+    activeHerd = herd; activeCard = card; activeAmbience = ambience; activeLook = look; activeLife = life; activeRetake = retakeLight;
     if (import.meta.env.DEV) {
       Object.defineProperty(window, "__HUELLAS_TEST_PICK__", { configurable: true, value: (x: number, y: number) => { const r = worldScene.pick(x, y, (m) => m.isVisible && m.isEnabled(), false, controls.camera); return r?.hit ? { name: r.pickedMesh?.name, d: r.distance } : null; } });
       Object.defineProperty(window, "__HUELLAS_TEST_CLEAR_VIEW__", { configurable: true, value: (keepDinos = false) => { if (!keepDinos) herd!.dinos.forEach((d) => d.node.setEnabled(false)); card!.hide(); } });
@@ -212,6 +217,7 @@ function disposeWorld(invalidatePendingLoads = true): void {
   activeCard?.dispose(); activeCard = null;
   activeAmbience?.dispose(); activeAmbience = null;
   activeLook?.dispose(); activeLook = null;
+  activeLife?.dispose(); activeLife = null; activeRetake = null;
   if (scene) {
     if (pointerObserver !== null) scene.onPointerObservable.remove(pointerObserver);
     pointerObserver = null;
@@ -336,7 +342,7 @@ function syncWeatherButtons(): void {
   if (soundButton) soundButton.textContent = activeAmbience.muted ? "🔇" : "🔊";
 }
 function startAudioOnce(): void { activeAmbience?.startAudio(); }
-timeButton?.addEventListener("click", () => { activeAmbience?.cycleTime(); syncWeatherButtons(); });
+timeButton?.addEventListener("click", () => { activeAmbience?.cycleTime(); syncWeatherButtons(); activeRetake?.(); });
 rainButton?.addEventListener("click", () => { activeAmbience?.toggleRain(); syncWeatherButtons(); });
 soundButton?.addEventListener("click", () => { activeAmbience?.toggleSound(); syncWeatherButtons(); });
 if (qualityButton) {
