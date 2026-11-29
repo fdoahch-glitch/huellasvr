@@ -4,6 +4,8 @@ test("abre, renderiza y permite salir de los cinco mundos con WebGL2", async ({ 
   test.setTimeout(900_000);
   const pageErrors = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
+  page.on("console", (m) => { if (m.type() === "error") console.log("[navegador]", m.text().slice(0, 300)); });
+  page.on("pageerror", (e) => console.log("[error de página]", e.message.slice(0, 300)));
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/?q=baja");
   await expect(page.locator("#home")).toBeVisible();
@@ -32,6 +34,7 @@ test("abre, renderiza y permite salir de los cinco mundos con WebGL2", async ({ 
     await page.waitForTimeout(150);
     await page.keyboard.up("ArrowLeft");
     const cameraAfterKeyboard = await page.evaluate(() => window.__HUELLAS_TEST_CAMERA__?.());
+    console.log("[teclado]", title, JSON.stringify({ antes: cameraBeforeKeyboard, despues: cameraAfterKeyboard, foco: await page.evaluate(() => document.activeElement?.tagName + "#" + document.activeElement?.id) }));
     expect(cameraAfterKeyboard.yaw).toBeLessThan(cameraBeforeKeyboard.yaw);
     await page.keyboard.down("w");
     await page.waitForTimeout(500);
@@ -79,6 +82,8 @@ test("abre, renderiza y permite salir de los cinco mundos con WebGL2", async ({ 
 
 test("el selector y el HUD caben en una pantalla móvil", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
+  page.on("console", (m) => { if (m.type() === "error") console.log("[navegador móvil]", m.text().slice(0, 300)); });
+  page.on("pageerror", (e) => console.log("[error de página móvil]", e.message.slice(0, 300)));
   await page.goto("/?q=baja");
   await expect(page.locator("#home")).toBeVisible();
   const cards = page.locator(".world-card");
