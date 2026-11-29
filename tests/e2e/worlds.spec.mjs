@@ -7,7 +7,7 @@ test("abre, renderiza y permite salir de los cinco mundos con WebGL2", async ({ 
   page.on("console", (m) => { if (m.type() === "error") console.log("[navegador]", m.text().slice(0, 300)); });
   page.on("pageerror", (e) => console.log("[error de página]", e.message.slice(0, 300)));
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/?q=baja");
+  await page.goto("/?q=baja&texturas=rgba");
   await expect(page.locator("#home")).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("selector-desktop.png"), fullPage: true });
 
@@ -84,7 +84,7 @@ test("el selector y el HUD caben en una pantalla móvil", async ({ page }, testI
   await page.setViewportSize({ width: 390, height: 844 });
   page.on("console", (m) => { if (m.type() === "error") console.log("[navegador móvil]", m.text().slice(0, 300)); });
   page.on("pageerror", (e) => console.log("[error de página móvil]", e.message.slice(0, 300)));
-  await page.goto("/?q=baja");
+  await page.goto("/?q=baja&texturas=rgba");
   await expect(page.locator("#home")).toBeVisible();
   const cards = page.locator(".world-card");
   await expect(cards).toHaveCount(5);
@@ -141,7 +141,7 @@ test("mantiene la exploración normal si el navegador no ofrece giroscopio", asy
     });
   });
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto("/?q=baja");
+  await page.goto("/?q=baja&texturas=rgba");
   await page.locator(".world-card").filter({ hasText: "Cuenca de Tolar" }).click();
   await expect(page.locator("#render-status")).toContainText("Dinosaurio cargado");
   await expect(page.locator("#cardboard-button")).toBeEnabled();
@@ -156,7 +156,7 @@ test("libera y reconstruye escenas al cambiar repetidamente de mundo", async ({ 
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto("/?q=baja");
+  await page.goto("/?q=baja&texturas=rgba");
   for (const title of ["Cuenca de Tolar", "Cuenca de Hornitos", "Cuenca de Toqui", "Llanura de Dorotea", "Canal de Dorotea", "Cuenca de Tolar"]) {
     await page.locator(".world-card").filter({ hasText: title }).click();
     await expect(page.locator("#render-status")).toContainText("Dinosaurio cargado");
@@ -172,7 +172,7 @@ test("libera y reconstruye escenas al cambiar repetidamente de mundo", async ({ 
 test("la última selección de mundo prevalece si se pulsa rápidamente", async ({ page }) => {
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
-  await page.goto("/?q=baja");
+  await page.goto("/?q=baja&texturas=rgba");
   await page.locator(".world-card").filter({ hasText: "Cuenca de Tolar" }).dispatchEvent("click");
   await page.locator(".world-card").filter({ hasText: "Canal de Dorotea" }).dispatchEvent("click");
   await expect(page.locator("#world-title")).toHaveText("Canal de Dorotea");

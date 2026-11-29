@@ -64,6 +64,19 @@ export async function setupWorldControls(
     if (d > radius) { x *= radius / d; z *= radius / d; }
     walkTarget = new Vector3(x, 0, z);
   };
+  /** Primer punto donde un rayo toca el suelo: pasos de 0,5 m y luego bisección (precisión de centímetros). */
+  const groundAlong = (o: Vector3, d: Vector3, maxDist: number): { point: Vector3; distance: number } | null => {
+    let prev = 0;
+    for (let t = 0.5; t <= maxDist; t += 0.5) {
+      if (o.y + d.y * t <= options.groundHeight(o.x + d.x * t, o.z + d.z * t)) {
+        let lo = prev, hi = t;
+        for (let i = 0; i < 8; i++) { const m = (lo + hi) / 2; if (o.y + d.y * m <= options.groundHeight(o.x + d.x * m, o.z + d.z * m)) hi = m; else lo = m; }
+        return { point: new Vector3(o.x + d.x * hi, o.y + d.y * hi, o.z + d.z * hi), distance: hi };
+      }
+      prev = t;
+    }
+    return null;
+  };
   const step = (dx: number, dz: number) => {
     let x = camera.position.x + dx, z = camera.position.z + dz;
     if (!insideArea(x, z)) { const d = Math.hypot(x, z); x *= radius / d; z *= radius / d; }
@@ -294,10 +307,13 @@ export async function setupWorldControls(
     camera.getDirectionToRef(Vector3.Forward(), forward);
     let target: Vector3 | null = null, spotMesh: AbstractMesh | null = null, need = dwellNeeded;
     if (!drag && !cooldown) {
-      // lo primero que toca la mirada: un objeto activable o el suelo (un cerro tapa lo que está detrás)
-      const pick = scene.pickWithRay(camera.getForwardRay(60), (m) => m.isEnabled() && m.isVisible !== false && !(m.metadata as { infoCard?: boolean } | null)?.infoCard && (options.isGround(m) || !!options.hotspot?.(m)), false);   // la ficha se cierra tocándola o sola; la mirada la atraviesa
-      if (pick?.hit && pick.pickedMesh && !options.isGround(pick.pickedMesh)) { spotMesh = pick.pickedMesh; need = options.hotspot!(spotMesh)!.seconds; }
-      else if (pick?.hit && pick.pickedPoint && !walkTarget && forward.y < -0.12 && insideArea(pick.pickedPoint.x, pick.pickedPoint.z) && pick.distance > 1.2) target = pick.pickedPoint;
+      // lo primero que toca la mirada: un objeto activable o el suelo (un cerro tapa lo que está detrás).
+      // El suelo se busca avanzando por el rayo sobre la función de altura (no contra 80 000 triángulos en cada cuadro).
+      const ray = camera.getForwardRay(60);
+      const spot = scene.pickWithRay(ray, (m) => m.isEnabled() && m.isVisible !== false && !(m.metadata as { infoCard?: boolean } | null)?.infoCard && !options.isGround(m) && !!options.hotspot?.(m), false);
+      const ground = forward.y < -0.02 ? groundAlong(ray.origin, ray.direction, 60) : null;
+      if (spot?.hit && spot.pickedMesh && (!ground || spot.distance < ground.distance)) { spotMesh = spot.pickedMesh; need = options.hotspot!(spotMesh)!.seconds; }
+      else if (ground && !walkTarget && forward.y < -0.12 && insideArea(ground.point.x, ground.point.z) && ground.distance > 1.2) target = ground.point;
     }
     // lo que se acaba de activar (un dinosaurio) no se repite hasta que la mirada se va a otra cosa
     if (!drag && !cooldown) { if (spotMesh && spotMesh === lastActivated) spotMesh = null; else lastActivated = null; }

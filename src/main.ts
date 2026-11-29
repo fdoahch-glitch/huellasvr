@@ -1,5 +1,5 @@
 /// <reference types="vite/client" />
-import { Engine, Scene, TransformNode, Vector3, PointerEventTypes, type Observer, type PointerInfo } from "@babylonjs/core";
+import { Engine, KhronosTextureContainer2, Scene, ScenePerformancePriority, TransformNode, Vector3, PointerEventTypes, type Observer, type PointerInfo } from "@babylonjs/core";
 import { worlds, getWorld, type WorldId } from "./domain/worlds";
 import { terrainHeight } from "./worlds/common/ProceduralWorld";
 import { buildWorld } from "./worlds/WorldFactory";
@@ -70,24 +70,61 @@ async function ensureEngine(): Promise<void> {
   engine = new Engine(canvas, true, {
     preserveDrawingBuffer: false,
     stencil: true,
+    // no guardar en la memoria del procesador una copia de cada textura y malla por si se pierde el contexto
+    // (si Windows reinicia la tarjeta gráfica, la página se recarga sola)
+    doNotHandleContextLost: true,
     adaptToDeviceRatio: true,
     antialias: true,
     powerPreference: "high-performance"
   });
+  if (import.meta.env.DEV) Object.defineProperty(window, "__HUELLAS_TEST_GPU__", { configurable: true, value: () => {
+    const tex = engine!.getLoadedTexturesCache(); let px = 0;
+    let compressed = 0;
+    for (const t of tex) { const c = !!(t as unknown as { _compression?: string })._compression || (t.format >= 0x83f0 && t.format <= 0x9800); if (c) compressed++; px += (t.width || 0) * (t.height || 0) * (t.isCube ? 6 : 1) * (t.generateMipMaps || c ? 4 / 3 : 1) * (c ? 0.25 : 1); }
+    return { textures: tex.length, compressed, textureMB: Math.round(px * 4 / 1e6), scenes: engine!.scenes.length, width: engine!.getRenderWidth(), height: engine!.getRenderHeight(), scaling: engine!.getHardwareScalingLevel(),
+      meshes: engine!.scenes[0]?.meshes.length ?? 0, materials: engine!.scenes[0]?.materials.length ?? 0, drawCalls: (engine as unknown as { _drawCalls?: { current: number } })._drawCalls?.current ?? -1 };
+  } });
   if (!(engine as Engine & { webGLVersion?: number }).webGLVersion || (engine as Engine & { webGLVersion?: number }).webGLVersion! < 2) {
     engine.dispose(); engine = null;
     throw new Error("Este navegador no ha creado un contexto WebGL2. Prueba con un navegador actualizado y aceleración gráfica habilitada.");
   }
-  engine.setHardwareScalingLevel(Math.min(1.5, Math.max(1, window.devicePixelRatio > 1.5 ? 1.25 : 1)));
+  KhronosTextureContainer2.URLConfig = {   // decodificador de texturas KTX2 servido desde el propio sitio (sirve sin internet en el APK)
+    jsDecoderModule: assetHref("ktx2/babylon.ktx2Decoder.js"),
+    wasmUASTCToASTC: assetHref("ktx2/uastc_astc.wasm"), wasmUASTCToBC7: assetHref("ktx2/uastc_bc7.wasm"),
+    wasmUASTCToRGBA_UNORM: assetHref("ktx2/uastc_rgba8_unorm_v2.wasm"), wasmUASTCToRGBA_SRGB: assetHref("ktx2/uastc_rgba8_srgb_v2.wasm"),
+    wasmUASTCToR8_UNORM: assetHref("ktx2/uastc_r8_unorm.wasm"), wasmUASTCToRG8_UNORM: assetHref("ktx2/uastc_rg8_unorm.wasm"),
+    jsMSCTranscoder: assetHref("ktx2/msc_basis_transcoder.js"), wasmMSCTranscoder: assetHref("ktx2/msc_basis_transcoder.wasm"),
+    wasmZSTDDecoder: assetHref("ktx2/zstddec.wasm")
+  };
+  // ?texturas=rgba descomprime las texturas al cargar (solo para diagnóstico o pruebas en equipos sin tarjeta gráfica)
+  if (new URLSearchParams(location.search).get("texturas") === "rgba") KhronosTextureContainer2.DefaultDecoderOptions.forceRGBA = true;
+  fitResolution();
+  canvas.addEventListener("webglcontextlost", () => window.setTimeout(() => window.location.reload(), 500));
   window.addEventListener("resize", resize);
   document.addEventListener("visibilitychange", onVisibility);
 }
 
-function resize(): void { engine?.resize(); }
+function assetHref(path: string): string { return new URL(`${import.meta.env.BASE_URL}${path}`, document.baseURI).href; }
+/** Resolución de dibujo: nítida en pantallas normales, sin dibujar millones de píxeles de más en pantallas 4K. */
+function fitResolution(): void {
+  if (!engine) return;
+  const dpr = window.devicePixelRatio || 1, css = Math.max(1, window.innerWidth * window.innerHeight);
+  const budget = quality.level === "alta" ? 4.2e6 : quality.level === "media" ? 2.4e6 : 1.3e6;   // píxeles por cuadro
+  const byBudget = Math.sqrt((css * dpr * dpr) / budget);
+  engine.setHardwareScalingLevel(Math.min(2.5, Math.max(1, byBudget, dpr > 1.5 ? 1.25 : 1)));
+}
+/** Como mucho unos 60 cuadros por segundo: en monitores de 120 o 144 Hz la tarjeta no trabaja el doble para nada. */
+let lastFrame = 0;
+function renderFrame(): void {
+  const now = performance.now();
+  if (now - lastFrame < 1000 / 61) return;
+  lastFrame = now; scene?.render();
+}
+function resize(): void { fitResolution(); engine?.resize(); }
 function onVisibility(): void {
   if (!engine) return;
   if (document.hidden) engine.stopRenderLoop();
-  else if (scene) engine.runRenderLoop(() => scene?.render());
+  else if (scene) engine.runRenderLoop(renderFrame);
 }
 
 async function enterWorld(id: WorldId): Promise<void> {
@@ -106,6 +143,9 @@ async function enterWorld(id: WorldId): Promise<void> {
     disposeWorld(false);
     activeWorld = id;
     const worldScene = new Scene(engine!);
+    // Babylon: sin búsqueda bajo el puntero al mover, estado de dibujo reutilizado entre cuadros
+    worldScene.performancePriority = ScenePerformancePriority.Intermediate;
+    worldScene.skipPointerMovePicking = true;
     scene = worldScene;
     const built = buildWorld(scene, id);
     // Only the small POI markers need ray-picking; skip terrain and decorative geometry.
@@ -188,7 +228,7 @@ async function enterWorld(id: WorldId): Promise<void> {
       infoCopy.textContent = poi.description;
       evidenceTag.textContent = evidenceLabels[poi.evidence];
     });
-    engine!.runRenderLoop(() => scene?.render());
+    engine!.runRenderLoop(renderFrame);
     lastWorldLoadMs = performance.now() - loadStartedAt;
     status.textContent = `Dinosaurio cargado · manada de ${herd.dinos.length} ${SPECIES_INFO[built.habitat.key].name} · mira o toca uno para ver su ficha`;
     infoTitle.textContent = built.habitat.name;

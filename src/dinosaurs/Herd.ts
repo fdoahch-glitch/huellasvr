@@ -1,5 +1,6 @@
+import { modelFile, modelPlugin } from "../modelSource";
 import {
-  AbstractMesh, AnimationGroup, AssetContainer, Color3, DynamicTexture, Mesh, MeshBuilder, Scene, SceneLoader,
+  AbstractMesh, AnimationGroup, AssetContainer, Color3, Frustum, DynamicTexture, Mesh, MeshBuilder, Scene, SceneLoader,
   StandardMaterial, TransformNode, Vector3
 } from "@babylonjs/core";
 import "@babylonjs/loaders/glTF";
@@ -49,7 +50,7 @@ export interface Herd {
 
 interface Agent extends HerdDino {
   body: TransformNode; base: number; groups: Record<Clip, AnimationGroup | undefined>; all: AnimationGroup[];
-  cur: AnimationGroup | null; prev: AnimationGroup | null; fade: number;
+  cur: AnimationGroup | null; prev: AnimationGroup | null; fade: number; paused: boolean;
   state: State; timer: number; heading: number; target: Vector3; goal: string | null; running: boolean;
   home: Vector3; angDiff: number; drank: number; sizeX: number; sizeZ: number; height: number;
 }
@@ -71,7 +72,7 @@ export async function createHerd(scene: Scene, habitat: Habitat, terrain: Habita
   const H = habitat.herd, ground = (x: number, z: number) => terrain.heightAt(x, z);
   const base = new URL(`${import.meta.env.BASE_URL}models/lo/`, document.baseURI).href;
   const containers = new Map<SpeciesId, AssetContainer>();
-  for (const m of H.members) if (!containers.has(m.species)) containers.set(m.species, await SceneLoader.LoadAssetContainerAsync(base, FILES[m.species], scene));
+  for (const m of H.members) if (!containers.has(m.species)) containers.set(m.species, await SceneLoader.LoadAssetContainerAsync(base, modelFile(FILES[m.species]), scene, null, modelPlugin));
   const shadowMat = shadowMaterial(scene);
   const hitMat = new StandardMaterial("dino-hit", scene); hitMat.alpha = 0;
   const agents: Agent[] = [];
@@ -114,7 +115,7 @@ export async function createHerd(scene: Scene, habitat: Habitat, terrain: Habita
     node.position.set(at.x, ground(at.x, at.z), at.z);
     const agent: Agent = {
       index: idx, species, length: L, young, node, hit, body, base: -b3, groups, all: entries.animationGroups,
-      cur: null, prev: null, fade: 1, state: "idle", timer: 1 + Math.random() * 3, heading: Math.random() * 6.28,
+      cur: null, prev: null, fade: 1, paused: false, state: "idle", timer: 1 + Math.random() * 3, heading: Math.random() * 6.28,
       target: at.clone(), goal: null, running: false, home: at.clone(), angDiff: 0, drank: -1,
       sizeX: size.x * k, sizeZ: size.z * k, height: size.y * k
     };
@@ -127,6 +128,7 @@ export async function createHerd(scene: Scene, habitat: Habitat, terrain: Habita
     if (a.prev && a.prev !== g) a.prev.stop();
     a.prev = a.cur; a.cur = g; a.fade = fade > 0 ? 0 : 1;
     g.start(true, 1); g.setWeightForAllAnimatables(a.fade);
+    if (a.paused) g.pause();
     if (a.prev && a.fade >= 1) { a.prev.stop(); a.prev = null; }
   }
 
@@ -168,6 +170,15 @@ export async function createHerd(scene: Scene, habitat: Habitat, terrain: Habita
     modeTimer -= t;
     if (modeTimer <= 0) { mode = sequence[(sequence.indexOf(mode) + 1) % sequence.length]; stamp++; modeTimer = duration[mode] + Math.random() * 6; }
     const p = player();
+    // los dinosaurios fuera de la vista no calculan su animación (ahorra procesador); siguen caminando y pensando
+    const cam = scene.activeCamera, planes = cam ? Frustum.GetPlanes(cam.getTransformationMatrix()) : null;
+    for (const a of agents) {
+      const visible = !planes || Vector3.DistanceSquared(a.node.position, p) < 64 || a.hit.isInFrustum(planes);
+      if (visible === a.paused) {
+        a.paused = !visible;
+        for (const g of [a.cur, a.prev]) if (g) { if (a.paused) g.pause(); else g.play(true); }
+      }
+    }
     for (const a of agents) {
       // mezcla suave entre animaciones
       if (a.prev) { a.fade = Math.min(1, a.fade + t / 0.35); a.cur?.setWeightForAllAnimatables(a.fade); a.prev.setWeightForAllAnimatables(1 - a.fade); if (a.fade >= 1) { a.prev.stop(); a.prev = null; } }

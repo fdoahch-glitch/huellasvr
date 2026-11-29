@@ -1,4 +1,4 @@
-import { Color3, DynamicTexture, Mesh, MeshBuilder, Scene, StandardMaterial, Vector3, type Camera } from "@babylonjs/core";
+import { Color3, DynamicTexture, Texture, Mesh, MeshBuilder, Scene, StandardMaterial, Vector3, type Camera } from "@babylonjs/core";
 import type { SpeciesId } from "../domain/habitats";
 
 /** Ficha del dinosaurio (traída de la versión original): grande, nítida, frente al jugador y nunca al revés. */
@@ -41,7 +41,8 @@ export function drawCard(g: CanvasRenderingContext2D, W: number, H: number, id: 
 export interface InfoCard { mesh: Mesh; show: (id: SpeciesId, dinoPos: Vector3) => void; hide: () => void; readonly visible: boolean; dispose: () => void }
 
 export function createInfoCard(scene: Scene, camera: () => Camera): InfoCard {
-  const tex = new DynamicTexture("info-card", { width: 2048, height: 1638 }, scene, true);
+  // 1536 px sin mipmaps: la ficha siempre está cerca y de frente (nítida, y 18 MB → 9 MB de memoria gráfica)
+  const tex = new DynamicTexture("info-card", { width: 1536, height: 1229 }, scene, false, Texture.BILINEAR_SAMPLINGMODE);
   tex.hasAlpha = true; tex.anisotropicFilteringLevel = 8;
   const mat = new StandardMaterial("info-card-mat", scene);
   mat.diffuseTexture = tex; mat.useAlphaFromDiffuseTexture = true; mat.disableLighting = true; mat.emissiveColor = Color3.White(); mat.fogEnabled = false; mat.backFaceCulling = true;
@@ -53,7 +54,7 @@ export function createInfoCard(scene: Scene, camera: () => Camera): InfoCard {
     mesh,
     get visible() { return mesh.isVisible; },
     show: (id, dinoPos) => {
-      if (current !== id) { const g = tex.getContext() as CanvasRenderingContext2D; g.setTransform(2, 0, 0, 2, 0, 0); drawCard(g, 1024, 819, id); g.setTransform(1, 0, 0, 1, 0, 0); tex.update(); current = id; }
+      if (current !== id) { const g = tex.getContext() as CanvasRenderingContext2D; g.setTransform(1.5, 0, 0, 1.5, 0, 0); drawCard(g, 1024, 819, id); g.setTransform(1, 0, 0, 1, 0, 0); tex.update(); current = id; }
       const c = camera().globalPosition, dir = new Vector3(dinoPos.x - c.x, 0, dinoPos.z - c.z); if (dir.lengthSquared() < 1e-4) dir.set(0, 0, 1); dir.normalize();
       const d = Math.min(3, Math.max(2.2, Math.hypot(dinoPos.x - c.x, dinoPos.z - c.z) - 1.5));
       mesh.position.set(c.x + dir.x * d, c.y + 0.05, c.z + dir.z * d);

@@ -9,15 +9,23 @@
     "preview": "vite preview --host 0.0.0.0",
     "typecheck": "tsc --noEmit",
     "test": "node --test",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "optimizar": "node scripts/optimizar-recursos.mjs"
   },
   "dependencies": {
     "@babylonjs/core": "9.37.1",
+    "@babylonjs/ktx2decoder": "9.37.1",
     "@babylonjs/loaders": "9.37.1",
-    "@babylonjs/materials": "9.37.1"
+    "@babylonjs/materials": "9.37.1",
+    "babylonjs-ktx2decoder": "9.37.1"
   },
   "devDependencies": {
+    "@gltf-transform/core": "4.5.1",
+    "@gltf-transform/extensions": "4.5.1",
+    "@gltf-transform/functions": "4.5.1",
     "@playwright/test": "1.56.1",
+    "ktx2-encoder": "0.6.0",
+    "sharp": "0.35.6",
     "typescript": "5.9.3",
     "vite": "7.2.2"
   }

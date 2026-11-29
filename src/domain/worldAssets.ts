@@ -16,7 +16,7 @@ export interface WorldAssets {
   forest: { adult: number; young: number; treeFern: number; ringMin: number };
 }
 
-const G = (d: string, n: string, mean: [number, number, number], size: number): GroundTexture => ({ d: `textures/ground/${d}.jpg`, n: `textures/ground/${n}.jpg`, mean, size });
+const G = (d: string, n: string, mean: [number, number, number], size: number): GroundTexture => ({ d: `textures/ground/${d}.ktx2`, n: `textures/ground/${n}.ktx2`, mean, size });   // KTX2: comprimidas para la tarjeta gráfica
 const REDSAND = G("tex_sand_d", "tex_sand_n", [0.503, 0.352, 0.274], 2.4);
 const CRACK = G("tex_crack_d", "tex_gsand_n", [0.395, 0.291, 0.203], 3.2);
 const DIRT = G("tx_dirt_d", "tx_dirt_n", [0.416, 0.352, 0.264], 3);

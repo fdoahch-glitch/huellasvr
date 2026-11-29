@@ -123,3 +123,25 @@ test("fotorrealismo: PBR, luz del propio cielo, sombras y color propio por mundo
   for (const id of ["tolar", "hornitos", "toqui", "dorotea-superior", "dorotea-inferior"]) assert.ok(src.includes(id.includes("-") ? `"${id}"` : `${id}:`), "Falta la corrección de color de " + id);
   assert.match(src, /if \(level === "baja"\) return/, "En calidad baja no se cargan sombras ni PBR");
 });
+
+test("rendimiento: texturas KTX2, tope de cuadros, recorte por sectores y animaciones en pausa fuera de vista", async () => {
+  const { existsSync } = await import("node:fs");
+  const main = await readFile(new URL("../src/main.ts", import.meta.url), "utf8");
+  assert.match(main, /doNotHandleContextLost: true/);
+  assert.match(main, /KhronosTextureContainer2\.URLConfig/);
+  assert.match(main, /1000 \/ 61/, "Tope de unos 60 cuadros por segundo");
+  assert.match(main, /ScenePerformancePriority\.Intermediate/);
+  for (const f of ["babylon.ktx2Decoder.js", "msc_basis_transcoder.wasm", "uastc_bc7.wasm", "uastc_astc.wasm", "zstddec.wasm"]) assert.ok(existsSync(new URL("../public/ktx2/" + f, import.meta.url)), "Falta el decodificador " + f);
+  const env = await readFile(new URL("../src/worlds/common/EnvAssets.ts", import.meta.url), "utf8");
+  assert.match(env, /function bySector\(/);
+  const herd = await readFile(new URL("../src/dinosaurs/Herd.ts", import.meta.url), "utf8");
+  assert.match(herd, /Frustum\.GetPlanes/);
+  const look = await readFile(new URL("../src/worlds/common/Photoreal.ts", import.meta.url), "utf8");
+  assert.match(look, /ConvertCubeMapTextureToSphericalPolynomial/);
+  assert.match(look, /realTimeFiltering = false/);
+  // los modelos publicados llevan texturas KTX2 (extensión KHR_texture_basisu)
+  for (const f of ["lo/atacamatitan.glb", "veg/araucaria_adulta.glb", "env/rock_07.glb"]) {
+    const b = await readFile(new URL("../public/models/" + f, import.meta.url)); const n = b.readUInt32LE(12);
+    assert.match(b.subarray(20, 20 + n).toString("utf8"), /KHR_texture_basisu/, f + " debe tener texturas KTX2");
+  }
+});

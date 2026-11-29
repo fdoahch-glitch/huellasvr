@@ -2,6 +2,7 @@ import {
   Color3, CreateCylinderVertexData, Matrix, Mesh, PBRMaterial, Quaternion, Scene, SceneLoader, StandardMaterial, Texture, TransformNode, Vector3, VertexData
 } from "@babylonjs/core";
 import "@babylonjs/loaders/glTF";
+import { modelFile, modelPlugin } from "../../modelSource";
 import type { Habitat } from "../../domain/habitats";
 import type { WorldId } from "../../domain/worlds";
 import { assetList, worldAssets, type AssetSpec } from "../../domain/worldAssets";
@@ -21,7 +22,7 @@ interface Prepared { meshes: Mesh[]; base: number; height: number }
 /** Carga un GLB y deja sus partes con la transformación aplicada, centradas y apoyadas en y = 0. */
 async function prepare(scene: Scene, file: string, spec: AssetSpec, key: string): Promise<Prepared> {
   const slash = file.lastIndexOf("/");
-  const container = await SceneLoader.LoadAssetContainerAsync(url(file.slice(0, slash + 1)), file.slice(slash + 1), scene);
+  const container = await SceneLoader.LoadAssetContainerAsync(url(file.slice(0, slash + 1)), modelFile(file.slice(slash + 1)), scene, null, modelPlugin);
   container.addAllToScene();
   const parts = container.meshes.filter((m): m is Mesh => m instanceof Mesh && m.getTotalVertices() > 0);
   const min = new Vector3(Infinity, Infinity, Infinity), max = new Vector3(-Infinity, -Infinity, -Infinity);
@@ -86,16 +87,34 @@ export async function decorateWithAssets(scene: Scene, root: TransformNode, id: 
       s.set(k, sy, k); Matrix.ComposeToRef(s, q, p, m); for (let j = 0; j < 16; j++) matrices.push(m.m[j]);
     }
     if (!matrices.length) { prepared.meshes.forEach((mesh) => mesh.dispose()); return; }
-    const buffer = new Float32Array(matrices);
-    for (const mesh of prepared.meshes) {
-      mesh.parent = root; mesh.setEnabled(true);
-      mesh.thinInstanceSetBuffer("matrix", buffer.slice(), 16, true);
-      mesh.thinInstanceRefreshBoundingInfo(false);
-      mesh.isPickable = false; mesh.freezeWorldMatrix(); mesh.metadata = { asset: a.file };
-      out.push(mesh);
+    const parts = bySector(new Float32Array(matrices), null);
+    for (const part of prepared.meshes) {
+      parts.forEach(({ m }, k) => {
+        const mesh = k === 0 ? part : (part.clone(`${part.name}-s${k}`, root) as Mesh);
+        if (k > 0) mesh.makeGeometryUnique();   // cada sector necesita su propia lista de instancias
+        mesh.parent = root; mesh.setEnabled(true);
+        mesh.thinInstanceSetBuffer("matrix", m, 16, true);
+        mesh.thinInstanceRefreshBoundingInfo(false);
+        mesh.isPickable = false; mesh.freezeWorldMatrix(); mesh.metadata = { asset: a.file };
+        out.push(mesh);
+      });
     }
   }));
   return out;
+}
+
+/**
+ * Reparte las instancias en 4 sectores alrededor del centro: lo que queda detrás de la cámara no se dibuja
+ * (cada sector tiene su propia caja para el recorte por vista).
+ */
+function bySector(m: Float32Array, c: Float32Array | null): { m: Float32Array; c: Float32Array | null }[] {
+  const S = 4, n = m.length / 16, buckets: number[][] = Array.from({ length: S }, () => []);
+  for (let i = 0; i < n; i++) { const x = m[i * 16 + 12], z = m[i * 16 + 14]; buckets[Math.min(S - 1, Math.floor(((Math.atan2(z, x) + Math.PI) / (2 * Math.PI)) * S))].push(i); }
+  return buckets.filter((b) => b.length).map((b) => {
+    const mm = new Float32Array(b.length * 16), cc = c ? new Float32Array(b.length * 4) : null;
+    b.forEach((i, j) => { mm.set(m.subarray(i * 16, i * 16 + 16), j * 16); if (cc && c) cc.set(c.subarray(i * 4, i * 4 + 4), j * 4); });
+    return { m: mm, c: cc };
+  });
 }
 
 // ---------------------------------------------------------------- bosque de borde (formas del original con texturas fotográficas)
@@ -149,16 +168,18 @@ export function makeTexturedForest(scene: Scene, root: TransformNode, id: WorldI
   };
   const inst = (name: string, vd: VertexData, mat: StandardMaterial, pts: [number, number, number][], scale: number[], sink = 0, tinted = false) => {
     if (!pts.length) return;
-    const mesh = new Mesh(`${name}-${id}`, scene); vd.applyToMesh(mesh, false);
     const mats = new Float32Array(pts.length * 16), cols = new Float32Array(pts.length * 4), m = new Matrix(), q = new Quaternion();
     pts.forEach(([x, y, z], i) => {
       Quaternion.RotationYawPitchRollToRef(rand() * 6.283, 0, 0, q); const s = scale[i];
       Matrix.ComposeToRef(new Vector3(s, s, s), q, new Vector3(x, y - sink, z), m); m.copyToArray(mats, i * 16);
       const k = tinted ? 0.82 + rand() * 0.3 : 1; cols.set([k, k * (0.96 + rand() * 0.08), k * 0.9, 1], i * 4);
     });
-    mesh.thinInstanceSetBuffer("matrix", mats, 16, true); mesh.thinInstanceSetBuffer("color", cols, 4, true);
-    mesh.thinInstanceRefreshBoundingInfo(false); mesh.material = mat; mesh.parent = root; mesh.isPickable = false; mesh.freezeWorldMatrix();
-    out.push(mesh);
+    bySector(mats, cols).forEach(({ m: sm, c: sc }, k) => {
+      const mesh = new Mesh(`${name}-${id}-s${k}`, scene); vd.applyToMesh(mesh, false);
+      mesh.thinInstanceSetBuffer("matrix", sm, 16, true); mesh.thinInstanceSetBuffer("color", sc!, 4, true);
+      mesh.thinInstanceRefreshBoundingInfo(false); mesh.material = mat; mesh.parent = root; mesh.isPickable = false; mesh.freezeWorldMatrix();
+      out.push(mesh);
+    });
   };
   // araucaria adulta: tronco alto y copa en sombrilla (alto 1 = alto del árbol)
   const crown: VertexData[] = []; for (let i = 0; i < 5; i++) crown.push(openCone(0.17 - i * 0.022, 0.05, 0.74 + i * 0.045, 11, 3));

@@ -21,7 +21,7 @@ test("Cardboard mode enables stereo, follows phone orientation and exits cleanly
   await page.addInitScript(() => {
     Object.defineProperty(screen.orientation, "angle", { configurable: true, value: 0 });
   });
-  await page.goto("/?q=baja");
+  await page.goto("/?q=baja&texturas=rgba");
   await page.locator(".world-card").first().click();
   await expect(page.locator("#explorer")).toBeVisible();
   const button = page.locator("#cardboard-button");
@@ -79,7 +79,7 @@ test("a denied motion permission leaves normal exploration usable", async ({ pag
       value: Object.assign(class extends Event {}, { requestPermission: async () => "denied" })
     });
   });
-  await page.goto("/?q=baja");
+  await page.goto("/?q=baja&texturas=rgba");
   await page.locator(".world-card").first().click();
   await expect(page.locator("#render-status")).toContainText("Dinosaurio cargado");
   const button = page.locator("#cardboard-button");
@@ -94,7 +94,7 @@ test("a denied motion permission leaves normal exploration usable", async ({ pag
 
 
 test("si el sensor está bloqueado aparece el aviso para activarlo y se puede seguir con el dedo", async ({ page }) => {
-  await page.goto("/?q=baja");
+  await page.goto("/?q=baja&texturas=rgba");
   await page.locator(".world-card").first().click();
   await expect(page.locator("#render-status")).toContainText("Dinosaurio cargado");
   await page.locator("#cardboard-button").click();

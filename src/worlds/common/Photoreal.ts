@@ -1,5 +1,5 @@
 import {
-  Color3, Constants, ImageProcessingConfiguration, PBRMaterial, ReflectionProbe, RenderTargetTexture, Scene, ShadowGenerator,
+  Color3, CubeMapToSphericalPolynomialTools, ImageProcessingConfiguration, PBRMaterial, ReflectionProbe, RenderTargetTexture, Scene, ShadowGenerator,
   StandardMaterial, Vector3, type AbstractMesh, type Material
 } from "@babylonjs/core";
 import type { WorldId } from "../../domain/worlds";
@@ -78,10 +78,18 @@ export function applyPhotoreal(scene: Scene, built: BuiltWorld, id: WorldId, lev
   probe.refreshRate = RenderTargetTexture.REFRESHRATE_RENDER_ONCE;
   scene.environmentTexture = probe.cubeTexture;
   // se vuelve a tomar cuando el cielo y las texturas terminaron de cargar
+  // Luz ambiental: armónicos esféricos calculados una vez desde la sonda (no un filtrado por píxel en cada cuadro).
+  // Al volver a tomar la sonda (cambio de hora) se recalculan.
+  const computeIrradiance = () => {
+    const sp = CubeMapToSphericalPolynomialTools.ConvertCubeMapTextureToSphericalPolynomial(probe.cubeTexture);
+    void sp?.then((poly) => { if (poly && probe.cubeTexture.getInternalTexture()) probe.cubeTexture.sphericalPolynomial = poly; });
+  };
+  probe.cubeTexture.onAfterRenderObservable.add(() => window.setTimeout(computeIrradiance, 0));
   const retake = () => probe.cubeTexture.resetRefreshCounter();
   scene.executeWhenReady(retake); const timer = window.setTimeout(retake, 2500);
   for (const p of pbrs) {
-    p.realTimeFiltering = true; p.realTimeFilteringQuality = Constants.TEXTURE_FILTERING_QUALITY_LOW;
+    p.realTimeFiltering = false;
+    p.checkReadyOnlyOnce = true;   // sus opciones no cambian: no revisarlas en cada cuadro
     p.environmentIntensity = (p.environmentIntensity || 1) * G.env;
   }
   const baseEnv = new Map(pbrs.map((p) => [p, p.environmentIntensity] as const));
@@ -91,6 +99,8 @@ export function applyPhotoreal(scene: Scene, built: BuiltWorld, id: WorldId, lev
   const sun = built.sun;
   sun.position = sun.direction.scale(-90);
   shadows = new ShadowGenerator(level === "alta" ? 2048 : 1024, sun);
+  // sombras a 30 por segundo: con manadas que se mueven despacio no se nota, y la tarjeta dibuja la mitad
+  shadows.getShadowMap()!.refreshRate = 2;
   shadows.usePercentageCloserFiltering = true; shadows.filteringQuality = ShadowGenerator.QUALITY_MEDIUM;
   shadows.bias = 0.0015; shadows.normalBias = 0.02; shadows.darkness = 0.25;
   sun.shadowMinZ = 1; sun.shadowMaxZ = 220; sun.autoUpdateExtends = true; sun.autoCalcShadowZBounds = true;

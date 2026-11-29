@@ -180,7 +180,7 @@ function makeMountains(scene: Scene, root: TransformNode, world: WorldDefinition
   const data = new VertexData(); data.positions = positions; data.indices = indices; data.normals = normals; data.colors = colors; data.uvs = uvs; data.applyToMesh(mesh, false);
   const mat = new StandardMaterial(`mountains-mat-${world.id}`, scene);
   mat.diffuseColor = Color3.White(); mat.specularColor = Color3.Black(); mat.fogEnabled = false;
-  if (useRock) { const rock = new Texture(assetUrl("textures/ground/tx_stones_d.jpg"), scene); rock.anisotropicFilteringLevel = 4; mat.diffuseTexture = rock; }
+  if (useRock) { const rock = new Texture(assetUrl("textures/ground/tx_stones_d.ktx2"), scene); rock.anisotropicFilteringLevel = 4; mat.diffuseTexture = rock; }
   mesh.material = mat; mesh.useVertexColors = true; mesh.isPickable = false; mesh.parent = root; mesh.freezeWorldMatrix();
   return { mesh, smokeTop: V && V.smoke ? new Vector3(vx, V.h * 0.82, vz) : null };
 }

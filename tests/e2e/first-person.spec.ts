@@ -4,7 +4,7 @@ type Cam = { x: number; y: number; z: number; yaw: number; pitch: number; ground
 const cam = (page: import("@playwright/test").Page) => page.evaluate(() => (window as Window & { __HUELLAS_TEST_CAMERA__?: () => Cam }).__HUELLAS_TEST_CAMERA__!());
 
 test("mirar el suelo 3 segundos lleva al jugador hasta ese punto, sin salir del área de 60 m", async ({ page }) => {
-  await page.goto("/?q=baja");
+  await page.goto("/?q=baja&texturas=rgba");
   await page.locator(".world-card").first().click();
   await expect(page.locator("#render-status")).toContainText("Dinosaurio cargado");
   // la manada se acerca a curiosear: para probar solo la mirada sobre el suelo se apartan los dinosaurios
@@ -25,7 +25,7 @@ test("mirar el suelo 3 segundos lleva al jugador hasta ese punto, sin salir del 
 });
 
 test("tocar el suelo hace caminar hasta ahí", async ({ page }) => {
-  await page.goto("/?q=baja");
+  await page.goto("/?q=baja&texturas=rgba");
   await page.locator(".world-card").nth(1).click();
   await expect(page.locator("#render-status")).toContainText("Dinosaurio cargado");
   const before = await cam(page);
