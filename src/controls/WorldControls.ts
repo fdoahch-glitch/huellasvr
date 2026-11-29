@@ -114,12 +114,26 @@ export async function setupWorldControls(
   canvas.addEventListener("pointercancel", onPointerUp);
 
   // ---------- Teclado ----------
-  const activeKeys = new Set<string>();
+  // El movimiento se cuenta por tiempo real pulsado (no por cuadros): un toque corto durante un cuadro lento
+  // (por ejemplo, mientras se preparan los sombreadores en un celular) igual mueve y gira.
+  const activeKeys = new Map<string, number>();   // tecla → desde cuándo falta aplicar (ms)
+  const applyFor = (direction: Direction, seconds: number) => {
+    const t = Math.min(seconds, 1);
+    if (direction === "left" || direction === "right") { if (!camera.rotationQuaternion) camera.rotation.y += (direction === "left" ? -1 : 1) * TURN_SPEED * t; }
+    else {
+      walkTarget = null;
+      const yaw = camera.rotationQuaternion ? camera.rotationQuaternion.toEulerAngles().y : camera.rotation.y, m = direction === "up" ? 1 : -1;
+      step(Math.sin(yaw) * m * STEP_SPEED * t, Math.cos(yaw) * m * STEP_SPEED * t);
+    }
+  };
   const onKeyDown = (event: KeyboardEvent) => {
     if (!keyDirections[event.key] || (event.target instanceof HTMLElement && /INPUT|TEXTAREA|BUTTON|SELECT/.test(event.target.tagName))) return;
-    event.preventDefault(); activeKeys.add(event.key);
+    event.preventDefault(); if (!activeKeys.has(event.key)) activeKeys.set(event.key, performance.now());
   };
-  const onKeyUp = (event: KeyboardEvent) => { activeKeys.delete(event.key); };
+  const onKeyUp = (event: KeyboardEvent) => {
+    const since = activeKeys.get(event.key); activeKeys.delete(event.key);
+    if (since !== undefined) applyFor(keyDirections[event.key], (performance.now() - since) / 1000);
+  };
   const onBlur = () => activeKeys.clear();
   window.addEventListener("keydown", onKeyDown);
   window.addEventListener("keyup", onKeyUp);
@@ -128,14 +142,14 @@ export async function setupWorldControls(
   // ---------- Botones táctiles: ▲ avanzar, ▼ retroceder, ◀ ▶ girar ----------
   const touchPad = document.querySelector<HTMLElement>("#touch-controls");
   const touchButtons = [...(touchPad?.querySelectorAll<HTMLElement>("[data-control]") ?? [])];
-  const held = new Set<Direction>();
+  const held = new Map<Direction, number>();   // dirección → desde cuándo falta aplicar (ms)
   const touchHandlers = new Map<HTMLElement, { pointerdown: (e: PointerEvent) => void; pointerup: () => void; pointercancel: () => void; lostpointercapture: () => void; contextmenu: (e: MouseEvent) => void }>();
   for (const button of touchButtons) {
     const direction = button.dataset.control as Direction | undefined;
     if (!direction) continue;
-    const release = () => { held.delete(direction); button.classList.remove("pressed"); };
+    const release = () => { const since = held.get(direction); held.delete(direction); button.classList.remove("pressed"); if (since !== undefined) applyFor(direction, (performance.now() - since) / 1000); };
     const handlers = {
-      pointerdown: (e: PointerEvent) => { e.preventDefault(); button.setPointerCapture(e.pointerId); held.add(direction); button.classList.add("pressed"); },
+      pointerdown: (e: PointerEvent) => { e.preventDefault(); button.setPointerCapture(e.pointerId); if (!held.has(direction)) held.set(direction, performance.now()); button.classList.add("pressed"); },
       pointerup: release, pointercancel: release, lostpointercapture: release,
       contextmenu: (e: MouseEvent) => e.preventDefault()
     };
@@ -262,15 +276,9 @@ export async function setupWorldControls(
     }
 
     // teclado y botones
-    let turn = 0, move = 0;
-    for (const key of activeKeys) { const d = keyDirections[key]; if (d === "left") turn -= 1; if (d === "right") turn += 1; if (d === "up") move += 1; if (d === "down") move -= 1; }
-    for (const d of held) { if (d === "left") turn -= 1; if (d === "right") turn += 1; if (d === "up") move += 1; if (d === "down") move -= 1; }
-    if (turn && !camera.rotationQuaternion) camera.rotation.y += turn * TURN_SPEED * dt;
-    if (move) {
-      walkTarget = null;
-      const yaw = camera.rotationQuaternion ? camera.rotationQuaternion.toEulerAngles().y : camera.rotation.y;
-      step(Math.sin(yaw) * move * STEP_SPEED * dt, Math.cos(yaw) * move * STEP_SPEED * dt);
-    }
+    const now = performance.now();
+    for (const [key, since] of activeKeys) { applyFor(keyDirections[key], (now - since) / 1000); activeKeys.set(key, now); }
+    for (const [d, since] of held) { applyFor(d, (now - since) / 1000); held.set(d, now); }
 
     // caminar hacia el destino
     if (walkTarget) {
