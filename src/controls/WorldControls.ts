@@ -13,6 +13,7 @@ export interface WorldControls {
   camera: UniversalCamera;
   reset: () => void;
   isCardboard: () => boolean;
+  exitCardboard: () => void;
   dispose: () => void;
 }
 export interface FirstPersonOptions {
@@ -23,6 +24,8 @@ export interface FirstPersonOptions {
   walkRadius?: number;
   eyeHeight?: number;
   dwellSeconds?: number;
+  /** Objetos que se activan mirándolos (dinosaurios, ficha, botones del suelo) o tocándolos. */
+  hotspot?: (mesh: AbstractMesh) => { seconds: number; activate: () => void } | null;
 }
 type Direction = "left" | "right" | "up" | "down";
 
@@ -82,6 +85,7 @@ export async function setupWorldControls(
   const marker = MeshBuilder.CreateTorus("walk-marker", { diameter: 0.9, thickness: 0.07, tessellation: 40 }, scene);
   marker.material = markerMat; marker.isPickable = false; marker.isVisible = false;
 
+  const pickable = (m: AbstractMesh) => m.isEnabled() && m.isVisible !== false && (options.isGround(m) || !!(m.metadata as { poiId?: string } | null)?.poiId || !!options.hotspot?.(m));
   // ---------- Mirar arrastrando y tocar para caminar ----------
   let drag: { id: number; x: number; y: number; moved: number } | null = null;
   const onPointerDown = (e: PointerEvent) => { if (cardboard) return; drag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: 0 }; canvas.setPointerCapture?.(e.pointerId); };
@@ -97,8 +101,12 @@ export async function setupWorldControls(
     const wasTap = drag.moved < 10; drag = null;
     if (!wasTap || cardboard) return;
     const rect = canvas.getBoundingClientRect();
-    const pick = scene.pick(e.clientX - rect.left, e.clientY - rect.top, options.isGround, false, camera);
-    if (pick?.hit && pick.pickedPoint) walkTo(pick.pickedPoint);
+    const pick = scene.pick(e.clientX - rect.left, e.clientY - rect.top, pickable, false, camera);
+    if (!pick?.hit || !pick.pickedMesh) return;
+    if ((pick.pickedMesh.metadata as { poiId?: string } | null)?.poiId) return;   // los hitos los atiende la escena
+    const spot = options.hotspot?.(pick.pickedMesh);
+    if (spot) spot.activate();
+    else if (pick.pickedPoint) walkTo(pick.pickedPoint);
   };
   canvas.addEventListener("pointerdown", onPointerDown);
   canvas.addEventListener("pointermove", onPointerMove);
@@ -240,7 +248,7 @@ export async function setupWorldControls(
   skip?.addEventListener("click", onSkip);
 
   // ---------- Cada cuadro ----------
-  let dwell = 0, anchor: Vector3 | null = null, cooldown = 0;
+  let dwell = 0, anchor: Vector3 | null = null, anchorMesh: AbstractMesh | null = null, cooldown = 0;
   const forward = new Vector3();
   const renderObserver: Observer<Scene> = scene.onBeforeRenderObservable.add(() => {
     const dt = Math.min(0.1, scene.getEngine().getDeltaTime() / 1000);
@@ -273,21 +281,33 @@ export async function setupWorldControls(
       if (walkTarget) marker.position.set(walkTarget.x, options.groundHeight(walkTarget.x, walkTarget.z) + 0.06, walkTarget.z);
     } else placeOnGround(camera.position.x, camera.position.z);
 
-    // mirar el suelo unos segundos para ir hasta ahí
+    // mirar algo unos segundos: el suelo (caminar hasta ahí), un dinosaurio (su ficha) o un botón
     cooldown = Math.max(0, cooldown - dt);
     camera.getDirectionToRef(Vector3.Forward(), forward);
-    let target: Vector3 | null = null;
-    if (!drag && !walkTarget && !cooldown && forward.y < -0.12) {
-      const pick = scene.pickWithRay(camera.getForwardRay(60), options.isGround, false);
-      if (pick?.hit && pick.pickedPoint && insideArea(pick.pickedPoint.x, pick.pickedPoint.z) && pick.distance > 1.2) target = pick.pickedPoint;
+    let target: Vector3 | null = null, spotMesh: AbstractMesh | null = null, need = dwellNeeded;
+    if (!drag && !cooldown) {
+      // lo primero que toca la mirada: un objeto activable o el suelo (un cerro tapa lo que está detrás)
+      const pick = scene.pickWithRay(camera.getForwardRay(60), (m) => m.isEnabled() && m.isVisible !== false && (options.isGround(m) || !!options.hotspot?.(m)), false);
+      if (pick?.hit && pick.pickedMesh && !options.isGround(pick.pickedMesh)) { spotMesh = pick.pickedMesh; need = options.hotspot!(spotMesh)!.seconds; }
+      else if (pick?.hit && pick.pickedPoint && !walkTarget && forward.y < -0.12 && insideArea(pick.pickedPoint.x, pick.pickedPoint.z) && pick.distance > 1.2) target = pick.pickedPoint;
     }
-    if (target && anchor && Vector3.Distance(target, anchor) < 1.3) dwell += dt;
-    else { dwell = 0; anchor = target; }
-    const k = clamp(dwell / dwellNeeded, 0, 1);
+    if (spotMesh) {
+      if (spotMesh === anchorMesh) dwell += dt; else { dwell = 0; anchorMesh = spotMesh; }
+      anchor = null;
+    } else {
+      anchorMesh = null;
+      if (target && anchor && Vector3.Distance(target, anchor) < 1.3) dwell += dt;
+      else { dwell = 0; anchor = target; }
+    }
+    const k = clamp(dwell / need, 0, 1);
     fill.scaling.setAll(Math.max(0.001, k));
     if (target && !walkTarget) { marker.isVisible = true; marker.position.set(target.x, target.y + 0.06, target.z); marker.scaling.setAll(0.6 + 0.4 * k); }
     else if (!walkTarget) marker.isVisible = false;
-    if (k >= 1 && anchor) { walkTo(anchor); dwell = 0; anchor = null; cooldown = 1; }
+    if (k >= 1) {
+      if (anchorMesh) { const spot = options.hotspot?.(anchorMesh); anchorMesh = null; spot?.activate(); }
+      else if (anchor) walkTo(anchor);
+      dwell = 0; anchor = null; cooldown = 1;
+    }
 
     // aviso si el sensor deja de responder estando en el casco
     if (cardboard && lastSensorAt && performance.now() - lastSensorAt > 4000) { lastSensorAt = 0; showSensorHelp(isIOS() ? "ios" : "android"); }
@@ -299,7 +319,7 @@ export async function setupWorldControls(
   };
 
   return {
-    camera, reset, isCardboard: () => cardboard,
+    camera, reset, isCardboard: () => cardboard, exitCardboard: () => disableCardboard(),
     dispose: () => {
       disposed = true;
       scene.onBeforeRenderObservable.remove(renderObserver);

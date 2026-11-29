@@ -1,9 +1,12 @@
 /// <reference types="vite/client" />
-import { Engine, Scene, Vector3, PointerEventTypes, type Observer, type PointerInfo } from "@babylonjs/core";
+import { Engine, Scene, TransformNode, Vector3, PointerEventTypes, type Observer, type PointerInfo } from "@babylonjs/core";
 import { worlds, getWorld, type WorldId } from "./domain/worlds";
 import { terrainHeight } from "./worlds/common/ProceduralWorld";
 import { buildWorld } from "./worlds/WorldFactory";
-import { loadDinosaur, type DinosaurAnimation, type LoadedDinosaur } from "./dinosaurs/DinosaurManager";
+import { createHerd, type Herd } from "./dinosaurs/Herd";
+import { createInfoCard, createFootButton, SPECIES_INFO, type InfoCard } from "./dinosaurs/InfoCard";
+import { createAmbience, timeLabel, type Ambience } from "./worlds/common/Ambience";
+import { quality } from "./quality";
 import { setupWorldControls, type WorldControls } from "./controls/WorldControls";
 import "./styles.css";
 
@@ -26,7 +29,9 @@ let performanceMeasuring = false;
 let engine: Engine | null = null;
 let scene: Scene | null = null;
 let activeWorld: WorldId | null = null;
-let activeDinosaur: LoadedDinosaur | null = null;
+let activeHerd: Herd | null = null;
+let activeCard: InfoCard | null = null;
+let activeAmbience: Ambience | null = null;
 let worldControls: WorldControls | null = null;
 let worldLoadSequence = 0;
 let pointerObserver: Observer<PointerInfo> | null = null;
@@ -94,26 +99,45 @@ async function enterWorld(id: WorldId): Promise<void> {
     scene.pointerDownPredicate = isLandmark;
     scene.pointerUpPredicate = isLandmark;
     scene.skipPointerMovePicking = true;
-    const dinosaur = await loadDinosaur(worldScene, id, built.root);
-    if (requestId !== worldLoadSequence) {
-      dinosaur.dispose();
-      return;
-    }
     const worldDef = getWorld(id);
+    let herd: Herd | null = null, card: InfoCard | null = null;
+    const foot = new Map<number, { seconds: number; activate: () => void }>();
     const controls = await setupWorldControls(worldScene, canvas, status, {
       groundHeight: (x, z) => terrainHeight(worldDef, x, z),
       isGround: (mesh) => mesh.name === `${worldDef.id}-terrain`,
-      start: new Vector3(0, 0, 16), lookAt: Vector3.Zero(), walkRadius: 30, dwellSeconds: 3
+      start: new Vector3(0, 0, 16), lookAt: new Vector3(0, 0, -10), walkRadius: 30, dwellSeconds: 3,
+      hotspot: (mesh) => {
+        if (card && mesh === card.mesh) return card.visible ? { seconds: 1.5, activate: () => card!.hide() } : null;
+        const f = foot.get(mesh.uniqueId); if (f) return f;
+        const dino = herd?.dinoOf(mesh);
+        if (dino) return { seconds: 2.5, activate: () => { herd!.inspect(dino); card!.show(dino.species, dino.node.position); } };
+        return null;
+      }
     });
-    built.camera.dispose();
-    if (requestId !== worldLoadSequence) {
-      controls.dispose();
-      dinosaur.dispose();
-      return;
-    }
-    activeDinosaur = dinosaur;
+    if (requestId !== worldLoadSequence) { controls.dispose(); return; }
     worldControls = controls;
+    status.textContent = "Llegando la manada…";
+    herd = await createHerd(worldScene, built.habitat, built.terrain, () => controls.camera.position, quality.factor);
+    if (requestId !== worldLoadSequence) { herd.dispose(); return; }
+    card = createInfoCard(worldScene, () => controls.camera);
+    const ambience = createAmbience(worldScene, built, () => controls.camera);
+    const footRoot = new TransformNode("foot-menu", worldScene);
+    const buttons = [
+      createFootButton(worldScene, "volver", "⬅ Volver", () => backButton.click()),
+      createFootButton(worldScene, "hora", timeLabel(ambience.mode) + " Hora", () => { const m = ambience.cycleTime(); buttons[1].setLabel(timeLabel(m) + " Hora"); syncWeatherButtons(); }),
+      createFootButton(worldScene, "lluvia", "🌧 Lluvia", () => { const on = ambience.toggleRain(); buttons[2].setLabel(on ? "☂️ Parar" : "🌧 Lluvia"); syncWeatherButtons(); })
+    ];
+    buttons.forEach((b, i) => { b.mesh.parent = footRoot; b.mesh.position.set((i - 1) * 1.1, 0.12, -0.95); b.mesh.rotation.x = Math.PI / 2 - 0.3; foot.set(b.mesh.uniqueId, { seconds: 3, activate: b.activate }); });
+    worldScene.onBeforeRenderObservable.add(() => {
+      const dt = worldScene.getEngine().getDeltaTime() / 1000;
+      herd?.update(dt); ambience.update(dt);
+      const c = controls.camera.position, yaw = controls.camera.rotationQuaternion ? controls.camera.rotationQuaternion.toEulerAngles().y : controls.camera.rotation.y;
+      footRoot.position.set(c.x, c.y - 1.6, c.z); footRoot.rotation.y = yaw;
+    });
+    activeHerd = herd; activeCard = card; activeAmbience = ambience;
     if (import.meta.env.DEV) {
+      Object.defineProperty(window, "__HUELLAS_TEST_PICK__", { configurable: true, value: (x: number, y: number) => { const r = worldScene.pick(x, y, (m) => m.isVisible && m.isEnabled(), false, controls.camera); return r?.hit ? { name: r.pickedMesh?.name, d: r.distance } : null; } });
+      Object.defineProperty(window, "__HUELLAS_TEST_HERD__", { configurable: true, value: () => ({ count: herd!.dinos.length, dinos: herd!.debug() }) });
       Object.defineProperty(window, "__HUELLAS_TEST_CAMERA__", {
         configurable: true,
         value: () => { const c = controls.camera, q = c.rotationQuaternion; const r = q ? q.toEulerAngles() : c.rotation;
@@ -129,7 +153,6 @@ async function enterWorld(id: WorldId): Promise<void> {
     evidenceTag.textContent = "Paisaje reconstruido a partir de evidencia";
     home.classList.add("hidden"); explorer.classList.remove("hidden");
     engine!.resize();
-    setActiveAnimationButton("Idle");
     if (pointerObserver !== null) scene.onPointerObservable.remove(pointerObserver);
     pointerObserver = scene.onPointerObservable.add((pointer) => {
       if (pointer.type !== PointerEventTypes.POINTERPICK || !pointer.pickInfo?.hit) return;
@@ -143,7 +166,11 @@ async function enterWorld(id: WorldId): Promise<void> {
     });
     engine!.runRenderLoop(() => scene?.render());
     lastWorldLoadMs = performance.now() - loadStartedAt;
-    status.textContent = `Dinosaurio cargado · ${activeDinosaur.definition.displayName} · animación Idle`;
+    status.textContent = `Dinosaurio cargado · manada de ${herd.dinos.length} ${SPECIES_INFO[built.habitat.key].name} · mira o toca uno para ver su ficha`;
+    infoTitle.textContent = built.habitat.name;
+    infoCopy.textContent = built.habitat.welcome;
+    syncWeatherButtons();
+    canvas.addEventListener("pointerdown", startAudioOnce, { once: true });
   } catch (error) {
     // A stale request must never dispose or hide a newer world.
     if (requestId !== worldLoadSequence) return;
@@ -157,11 +184,12 @@ async function enterWorld(id: WorldId): Promise<void> {
 
 function disposeWorld(invalidatePendingLoads = true): void {
   if (invalidatePendingLoads) worldLoadSequence++;
-  if (import.meta.env.DEV) delete (window as Window & { __HUELLAS_TEST_CAMERA__?: () => unknown }).__HUELLAS_TEST_CAMERA__;
+  if (import.meta.env.DEV) { const w = window as Window & { __HUELLAS_TEST_CAMERA__?: () => unknown; __HUELLAS_TEST_HERD__?: () => unknown }; delete w.__HUELLAS_TEST_CAMERA__; delete w.__HUELLAS_TEST_HERD__; }
   worldControls?.dispose();
   worldControls = null;
-  activeDinosaur?.dispose();
-  activeDinosaur = null;
+  activeHerd?.dispose(); activeHerd = null;
+  activeCard?.dispose(); activeCard = null;
+  activeAmbience?.dispose(); activeAmbience = null;
   if (scene) {
     if (pointerObserver !== null) scene.onPointerObservable.remove(pointerObserver);
     pointerObserver = null;
@@ -274,26 +302,25 @@ backButton.addEventListener("click", () => {
   explorer.classList.add("hidden");
   home.classList.remove("hidden");
 });
-const animationButtons = [...document.querySelectorAll<HTMLButtonElement>("[data-animation]")];
-function setActiveAnimationButton(animation: DinosaurAnimation): void {
-  for (const button of animationButtons) {
-    const active = button.dataset.animation === animation;
-    button.classList.toggle("active", active);
-    button.setAttribute("aria-pressed", String(active));
-  }
+// ---------- Hora, lluvia, sonido y calidad ----------
+const timeButton = document.querySelector<HTMLButtonElement>("#time-button");
+const rainButton = document.querySelector<HTMLButtonElement>("#rain-button");
+const soundButton = document.querySelector<HTMLButtonElement>("#sound-button");
+const qualityButton = document.querySelector<HTMLButtonElement>("#quality-button");
+function syncWeatherButtons(): void {
+  if (!activeAmbience) return;
+  if (timeButton) timeButton.textContent = timeLabel(activeAmbience.mode);
+  if (rainButton) rainButton.setAttribute("aria-pressed", String(activeAmbience.raining));
+  if (soundButton) soundButton.textContent = activeAmbience.muted ? "🔇" : "🔊";
 }
-animationButtons.forEach((button) => {
-  button.addEventListener("click", () => {
-    const animation = button.dataset.animation as DinosaurAnimation | undefined;
-    if (!animation || !activeDinosaur) return;
-    if (!activeDinosaur.play(animation)) {
-      status.textContent = `Animación ${animation} no disponible`;
-      return;
-    }
-    setActiveAnimationButton(animation);
-    status.textContent = `Dinosaurio cargado · ${activeDinosaur.definition.displayName} · animación ${animation}`;
-  });
-});
+function startAudioOnce(): void { activeAmbience?.startAudio(); }
+timeButton?.addEventListener("click", () => { activeAmbience?.cycleTime(); syncWeatherButtons(); });
+rainButton?.addEventListener("click", () => { activeAmbience?.toggleRain(); syncWeatherButtons(); });
+soundButton?.addEventListener("click", () => { activeAmbience?.toggleSound(); syncWeatherButtons(); });
+if (qualityButton) {
+  qualityButton.textContent = "⚙ " + quality.level;
+  qualityButton.addEventListener("click", () => { const level = quality.next(); qualityButton.textContent = "⚙ " + level; if (activeWorld) void enterWorld(activeWorld); });
+}
 
 resetButton.addEventListener("click", () => worldControls?.reset());
 window.addEventListener("pagehide", () => {

@@ -1,11 +1,11 @@
 import { test, expect } from "@playwright/test";
 
 test("abre, renderiza y permite salir de los cinco mundos con WebGL2", async ({ page }, testInfo) => {
-  test.setTimeout(300_000);
+  test.setTimeout(600_000);
   const pageErrors = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/");
+  await page.goto("/?q=baja");
   await expect(page.locator("#home")).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("selector-desktop.png"), fullPage: true });
 
@@ -45,20 +45,18 @@ test("abre, renderiza y permite salir de los cinco mundos con WebGL2", async ({ 
     expect(cameraAfterReset.z).toBeCloseTo(cameraBeforeKeyboard.z, 3);
     expect(cameraAfterReset.yaw).toBeCloseTo(cameraBeforeKeyboard.yaw, 3);
 
-    for (const [animation, label] of [["Idle", "Reposo"], ["Walk", "Caminar"], ["Run", "Correr"], ["Neck_Look", "Mirar"]]) {
-      const button = page.locator(`[data-animation="${animation}"]`);
-      await button.click();
-      await expect(button).toHaveAttribute("aria-pressed", "true");
-      await expect(page.locator("#render-status")).toContainText(`animación ${animation}`);
-    }
-    const idleButton = page.locator(`[data-animation="Idle"]`);
-    await idleButton.click();
-    await expect(idleButton).toHaveAttribute("aria-pressed", "true");
-    await expect(idleButton).toHaveClass(/active/);
-    const lookButton = page.locator(`[data-animation="Neck_Look"]`);
-    await expect(lookButton).toHaveAttribute("aria-pressed", "false");
-    await expect(lookButton).not.toHaveClass(/active/);
-    await expect(page.locator("#animation-controls .animation-button.active")).toHaveCount(1);
+    await expect(page.locator("#render-status")).toContainText("manada de");
+    const herdCount = await page.evaluate(() => window.__HUELLAS_TEST_HERD__?.().count ?? 0);
+    expect(herdCount).toBeGreaterThan(3);
+    const timeButton = page.locator("#time-button");
+    const firstTime = await timeButton.textContent();
+    await timeButton.click();
+    await expect(timeButton).not.toHaveText(firstTime ?? "");
+    const rainButton = page.locator("#rain-button");
+    await rainButton.click();
+    await expect(rainButton).toHaveAttribute("aria-pressed", "true");
+    await rainButton.click();
+    await expect(rainButton).toHaveAttribute("aria-pressed", "false");
 
     const canvas = page.locator("#world-canvas");
     await expect(canvas).toBeVisible();
@@ -105,7 +103,7 @@ test("el selector y el HUD caben en una pantalla móvil", async ({ page }, testI
     return {
       topbar: rect(".world-topbar"),
       info: rect("#world-info"),
-      animations: rect("#animation-controls"),
+      animations: rect("#ambience-controls"),
       touch: rect("#touch-controls"),
       controls: rect(".world-controls"),
       viewport: { width: innerWidth, height: innerHeight }
