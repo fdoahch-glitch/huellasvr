@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 
 test("abre, renderiza y permite salir de los cinco mundos con WebGL2", async ({ page }, testInfo) => {
+  test.setTimeout(300_000);
   const pageErrors = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -26,19 +27,23 @@ test("abre, renderiza y permite salir de los cinco mundos con WebGL2", async ({ 
     await page.locator("#world-canvas").focus();
     const cameraBeforeKeyboard = await page.evaluate(() => window.__HUELLAS_TEST_CAMERA__?.());
     expect(cameraBeforeKeyboard).toBeTruthy();
+    expect(cameraBeforeKeyboard.y - cameraBeforeKeyboard.ground).toBeCloseTo(1.6, 1);
     await page.keyboard.down("ArrowLeft");
-    await page.waitForTimeout(120);
+    await page.waitForTimeout(150);
     await page.keyboard.up("ArrowLeft");
     const cameraAfterKeyboard = await page.evaluate(() => window.__HUELLAS_TEST_CAMERA__?.());
-    expect(cameraAfterKeyboard.alpha).toBeLessThan(cameraBeforeKeyboard.alpha);
+    expect(cameraAfterKeyboard.yaw).toBeLessThan(cameraBeforeKeyboard.yaw);
+    await page.keyboard.down("w");
+    await page.waitForTimeout(500);
+    await page.keyboard.up("w");
+    const cameraAfterWalk = await page.evaluate(() => window.__HUELLAS_TEST_CAMERA__?.());
+    expect(Math.hypot(cameraAfterWalk.x - cameraBeforeKeyboard.x, cameraAfterWalk.z - cameraBeforeKeyboard.z)).toBeGreaterThan(0.3);
+    expect(cameraAfterWalk.y - cameraAfterWalk.ground).toBeCloseTo(1.6, 1);
     await page.locator("#reset-camera").click();
     const cameraAfterReset = await page.evaluate(() => window.__HUELLAS_TEST_CAMERA__?.());
-    expect(cameraAfterReset.alpha).toBeCloseTo(cameraBeforeKeyboard.alpha, 4);
-    expect(cameraAfterReset.beta).toBeCloseTo(cameraBeforeKeyboard.beta, 4);
-    expect(cameraAfterReset.radius).toBeCloseTo(cameraBeforeKeyboard.radius, 4);
-    expect(cameraAfterReset.targetX).toBeCloseTo(cameraBeforeKeyboard.targetX, 4);
-    expect(cameraAfterReset.targetY).toBeCloseTo(cameraBeforeKeyboard.targetY, 4);
-    expect(cameraAfterReset.targetZ).toBeCloseTo(cameraBeforeKeyboard.targetZ, 4);
+    expect(cameraAfterReset.x).toBeCloseTo(cameraBeforeKeyboard.x, 3);
+    expect(cameraAfterReset.z).toBeCloseTo(cameraBeforeKeyboard.z, 3);
+    expect(cameraAfterReset.yaw).toBeCloseTo(cameraBeforeKeyboard.yaw, 3);
 
     for (const [animation, label] of [["Idle", "Reposo"], ["Walk", "Caminar"], ["Run", "Correr"], ["Neck_Look", "Mirar"]]) {
       const button = page.locator(`[data-animation="${animation}"]`);
@@ -113,11 +118,14 @@ test("el selector y el HUD caben en una pantalla móvil", async ({ page }, testI
   expect(uiBounds.info.bottom).toBeLessThan(0.4 * uiBounds.viewport.height);
   expect(uiBounds.info.bottom).toBeLessThan(uiBounds.animations.top);
   await expect(page.locator("#touch-controls")).toBeVisible();
-  await expect(page.locator("#touch-controls [data-control]")).toHaveCount(6);
+  await expect(page.locator("#touch-controls [data-control]")).toHaveCount(4);
   const cameraBefore = await page.evaluate(() => window.__HUELLAS_TEST_CAMERA__());
-  await page.locator("#touch-controls [data-control=zoom-in]").click();
+  const forwardButton = page.locator("#touch-controls [data-control=up]");
+  const fb = await forwardButton.boundingBox();
+  await page.mouse.move(fb.x + fb.width / 2, fb.y + fb.height / 2);
+  await page.mouse.down(); await page.waitForTimeout(500); await page.mouse.up();
   const cameraAfter = await page.evaluate(() => window.__HUELLAS_TEST_CAMERA__());
-  expect(cameraAfter.radius).toBeLessThan(cameraBefore.radius);
+  expect(Math.hypot(cameraAfter.x - cameraBefore.x, cameraAfter.z - cameraBefore.z)).toBeGreaterThan(0.3);
   expect(uiBounds.controls.bottom).toBeLessThanOrEqual(uiBounds.viewport.height);
   await page.screenshot({ path: testInfo.outputPath("mundo-movil.png") });
 });

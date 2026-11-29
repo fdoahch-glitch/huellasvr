@@ -24,20 +24,32 @@
           <button class="animation-button" type="button" data-animation="Run" aria-pressed="false">Correr</button>
           <button class="animation-button" type="button" data-animation="Neck_Look" aria-pressed="false">Mirar</button>
         </div>
-        <div id="touch-controls" class="touch-controls" role="group" aria-label="Controles táctiles de cámara">
+        <div id="touch-controls" class="touch-controls" role="group" aria-label="Controles táctiles para caminar">
           <div class="touch-arrows">
-            <button type="button" data-control="up" aria-label="Mirar arriba">▲</button>
-            <button type="button" data-control="left" aria-label="Mirar izquierda">◀</button>
-            <button type="button" data-control="down" aria-label="Mirar abajo">▼</button>
-            <button type="button" data-control="right" aria-label="Mirar derecha">▶</button>
+            <button type="button" data-control="up" aria-label="Avanzar">▲</button>
+            <button type="button" data-control="left" aria-label="Girar a la izquierda">◀</button>
+            <button type="button" data-control="down" aria-label="Retroceder">▼</button>
+            <button type="button" data-control="right" aria-label="Girar a la derecha">▶</button>
           </div>
-          <div class="touch-zoom">
-            <button type="button" data-control="zoom-in" aria-label="Acercar">＋</button>
-            <button type="button" data-control="zoom-out" aria-label="Alejar">−</button>
+        </div>
+        <div id="sensor-message" class="sensor-message hidden" role="dialog" aria-modal="true" aria-labelledby="sensor-title">
+          <div class="sensor-box">
+            <div class="sensor-icon" aria-hidden="true">📱↻</div>
+            <h2 id="sensor-title">Activa los sensores de movimiento</h2>
+            <p class="only-android">Para mirar moviendo la cabeza, el navegador necesita permiso para usar los sensores del celular.</p>
+            <ol class="only-android">
+              <li>Toca el <b>candado 🔒</b> (o ⓘ) junto a la dirección de la página.</li>
+              <li>Entra en <b>Permisos</b> o <b>Configuración del sitio</b>.</li>
+              <li>Busca <b>Sensores de movimiento</b> y elige <b>Permitir</b>.</li>
+              <li>Vuelve aquí y toca <b>Reintentar</b>.</li>
+            </ol>
+            <p class="only-ios">Toca <b>Reintentar</b> y luego <b>Permitir</b> cuando el iPhone pregunte por el acceso a movimiento y orientación.</p>
+            <p class="only-http">Esta página se abrió sin conexión segura. Ábrela con <b>https://</b> al comienzo de la dirección para poder usar los sensores.</p>
+            <div class="sensor-buttons"><button id="sensor-retry" type="button" class="ui-button">🔄 Reintentar</button><button id="sensor-skip" type="button" class="ui-button secondary">Seguir moviendo con el dedo</button></div>
           </div>
         </div>
         <aside id="world-info" class="info-panel"><span class="eyebrow">EXPLORACIÓN</span><h2 id="info-title">Observa el paisaje</h2><p id="info-copy">Arrastra para mirar alrededor. Selecciona los hitos luminosos para aprender sobre el entorno.</p><div id="evidence-tag" class="evidence-tag">Reconstrucción ambiental</div></aside>
-        <div class="world-controls"><span>PC: WASD/flechas · Móvil: táctil · Casco: pantalla doble + giroscopio</span><span id="render-status">Preparando escenario…</span></div>
+        <div class="world-controls"><span>Arrastra para mirar · toca el suelo o míralo 3 s para caminar · Casco: pantalla doble + giroscopio</span><span id="render-status">Preparando escenario…</span></div>
       </section>
     </main>
     <script type="module" src="/src/main.ts"></script>

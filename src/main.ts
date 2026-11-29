@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
-import { ArcRotateCamera, Engine, Scene, Vector3, PointerEventTypes, type Observer, type PointerInfo } from "@babylonjs/core";
-import { worlds, type WorldId } from "./domain/worlds";
+import { Engine, Scene, Vector3, PointerEventTypes, type Observer, type PointerInfo } from "@babylonjs/core";
+import { worlds, getWorld, type WorldId } from "./domain/worlds";
+import { terrainHeight } from "./worlds/common/ProceduralWorld";
 import { buildWorld } from "./worlds/WorldFactory";
 import { loadDinosaur, type DinosaurAnimation, type LoadedDinosaur } from "./dinosaurs/DinosaurManager";
 import { setupWorldControls, type WorldControls } from "./controls/WorldControls";
@@ -27,7 +28,6 @@ let scene: Scene | null = null;
 let activeWorld: WorldId | null = null;
 let activeDinosaur: LoadedDinosaur | null = null;
 let worldControls: WorldControls | null = null;
-let cameraHome: { alpha: number; beta: number; radius: number; target: Vector3 } | null = null;
 let worldLoadSequence = 0;
 let pointerObserver: Observer<PointerInfo> | null = null;
 
@@ -99,7 +99,13 @@ async function enterWorld(id: WorldId): Promise<void> {
       dinosaur.dispose();
       return;
     }
-    const controls = await setupWorldControls(worldScene, built.camera, canvas, built.root, status);
+    const worldDef = getWorld(id);
+    const controls = await setupWorldControls(worldScene, canvas, status, {
+      groundHeight: (x, z) => terrainHeight(worldDef, x, z),
+      isGround: (mesh) => mesh.name === `${worldDef.id}-terrain`,
+      start: new Vector3(0, 0, 16), lookAt: Vector3.Zero(), walkRadius: 30, dwellSeconds: 3
+    });
+    built.camera.dispose();
     if (requestId !== worldLoadSequence) {
       controls.dispose();
       dinosaur.dispose();
@@ -110,15 +116,16 @@ async function enterWorld(id: WorldId): Promise<void> {
     if (import.meta.env.DEV) {
       Object.defineProperty(window, "__HUELLAS_TEST_CAMERA__", {
         configurable: true,
-        value: () => { const target = built.camera.getTarget(); return { alpha: built.camera.alpha, beta: built.camera.beta, radius: built.camera.radius, targetX: target.x, targetY: target.y, targetZ: target.z, rigCameraCount: built.camera.rigCameras.length, rigMode: built.camera.cameraRigMode }; }
+        value: () => { const c = controls.camera, q = c.rotationQuaternion; const r = q ? q.toEulerAngles() : c.rotation;
+          return { x: c.position.x, y: c.position.y, z: c.position.z, yaw: r.y, pitch: r.x, ground: terrainHeight(worldDef, c.position.x, c.position.z), rigCameraCount: c._rigCameras.length, rigMode: c.cameraRigMode, cardboard: controls.isCardboard() }; }
       });
+
     }
-    cameraHome = { alpha: built.camera.alpha, beta: built.camera.beta, radius: built.camera.radius, target: built.camera.getTarget().clone() };
     const definition = worlds.find((item) => item.id === id)!;
     title.textContent = definition.title;
     subtitle.textContent = `${definition.species} · ${definition.period}`;
     infoTitle.textContent = "Bienvenido a " + definition.title;
-    infoCopy.textContent = definition.summary + " PC: WASD/flechas y arrastre con ratón; móvil: controles táctiles y gestos. En un casco sencillo para celular, abre esta página mediante HTTPS, activa Modo casco y acepta el permiso de movimiento para ver una imagen por ojo y mirar moviendo la cabeza. Selecciona un marcador dorado para explorar un hito."
+    infoCopy.textContent = definition.summary;
     evidenceTag.textContent = "Paisaje reconstruido a partir de evidencia";
     home.classList.add("hidden"); explorer.classList.remove("hidden");
     engine!.resize();
@@ -150,7 +157,7 @@ async function enterWorld(id: WorldId): Promise<void> {
 
 function disposeWorld(invalidatePendingLoads = true): void {
   if (invalidatePendingLoads) worldLoadSequence++;
-  if (import.meta.env.DEV) delete (window as Window & { __HUELLAS_TEST_CAMERA__?: () => { alpha: number; beta: number; radius: number; rigCameraCount: number; rigMode: number } }).__HUELLAS_TEST_CAMERA__;
+  if (import.meta.env.DEV) delete (window as Window & { __HUELLAS_TEST_CAMERA__?: () => unknown }).__HUELLAS_TEST_CAMERA__;
   worldControls?.dispose();
   worldControls = null;
   activeDinosaur?.dispose();
@@ -163,7 +170,6 @@ function disposeWorld(invalidatePendingLoads = true): void {
   }
   if (engine) engine.stopRenderLoop();
   activeWorld = null;
-  cameraHome = null;
 }
 
 performanceButton.addEventListener("click", async () => {
@@ -289,15 +295,7 @@ animationButtons.forEach((button) => {
   });
 });
 
-resetButton.addEventListener("click", () => {
-  const camera = scene?.activeCamera as ArcRotateCamera | null;
-  if (camera && cameraHome) {
-    camera.alpha = cameraHome.alpha;
-    camera.beta = cameraHome.beta;
-    camera.radius = cameraHome.radius;
-    camera.setTarget(cameraHome.target.clone());
-  }
-});
+resetButton.addEventListener("click", () => worldControls?.reset());
 window.addEventListener("pagehide", () => {
   disposeWorld();
   engine?.dispose();
