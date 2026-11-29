@@ -11,7 +11,7 @@ test("primera persona: teclado WASD/flechas, arrastrar para mirar y caminar dent
   assert.ok(source.includes("walkRadius ?? 30"), "El área caminable es de radio 30 m");
   assert.ok(source.includes("options.groundHeight(x, z) + eye"), "La cámara sigue el relieve");
   assert.ok(source.includes("dwellSeconds ?? 3"), "Mirar el suelo 3 s para caminar");
-  assert.ok(source.includes("scene.pickWithRay(camera.getForwardRay(60), options.isGround"), "La mirada apunta al suelo");
+  assert.match(source, /scene\.pickWithRay\(camera\.getForwardRay\(60\), \(m\) => [^\n]*options\.isGround\(m\)/, "La mirada apunta al suelo y a los objetos activables");
 });
 
 test("Cardboard: estéreo lado a lado, orientación calibrada y aviso de sensores, sin WebXR", async () => {
