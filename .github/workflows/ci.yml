@@ -9,35 +9,35 @@ on:
 jobs:
   build:
     runs-on: windows-latest
-    
+
     steps:
       - uses: actions/checkout@v4
-      
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-                node-version: '24'
-      
+          node-version: '24'
+
       - name: Install dependencies
         run: npm ci
-      
+
       - name: Install Capacitor packages
         run: npm install @capacitor/core @capacitor/android
-      
+
       - name: Add Android platform
-              run: |
-                if [ ! -d "android" ]; then
-                  npx cap add android
-                else
-                  npx cap sync
-                fi
-      
+        run: |
+          if [ ! -d "android" ]; then
+            npx cap add android
+          else
+            npx cap sync
+          fi
+
       - name: Sync project
         run: npx cap sync
-      
+
       - name: Build web app
         run: npm run build
-      
+
       - uses: actions/upload-artifact@v4
         with:
           name: app-debug-apk
