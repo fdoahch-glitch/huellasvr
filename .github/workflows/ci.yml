@@ -25,7 +25,12 @@ jobs:
         run: npm install @capacitor/core @capacitor/android
       
       - name: Add Android platform
-        run: npx cap add android
+              run: |
+                if [ ! -d "android" ]; then
+                  npx cap add android
+                else
+                  npx cap sync
+                fi
       
       - name: Sync project
         run: npx cap sync
