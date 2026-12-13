@@ -1,0 +1,148 @@
+﻿import {
+  EquiRectangularCubeTexture,
+  ImageProcessingConfiguration,
+  InstancedMesh,
+  Material,
+  Mesh,
+  PBRMaterial,
+  RenderTargetTexture,
+  ShadowGenerator,
+  StandardMaterial,
+  Vector3,
+  type AbstractMesh,
+  type BaseTexture
+} from "@babylonjs/core";
+import type { GameContext } from "../context";
+import { parseSun } from "../createContext";
+import { atmosState } from "./state";
+
+/** Exposicion de three.js (1.7) -> Babylon: three divide por 0.6 dentro de su ACES. */
+const EXPOSURE = 1.7 / 0.6;
+const GROUND_RE = /^(ground|terrain)/i;
+
+/** Tone mapping ACES + sombras reales del sol que siguen al jugador (cacheadas) + luz ambiente del panorama. */
+export async function setupRealism(ctx: GameContext): Promise<void> {
+  const { scene, world } = ctx;
+  const S = atmosState(ctx);
+
+  const ipc = scene.imageProcessingConfiguration;
+  ipc.toneMappingEnabled = true;
+  ipc.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_ACES;
+  ipc.exposure = EXPOSURE;
+  ipc.contrast = 1;
+  ipc.isEnabled = true;
+  S.exposure = EXPOSURE;
+
+  const unlitDone = new WeakSet<Material>();
+  /** Materiales sin luz (cielo, sprites, lineas) no pasan por tone mapping, como toneMapped:false del original. */
+  const markUnlit = (): void => {
+    for (const m of scene.materials) {
+      if (unlitDone.has(m)) continue;
+      unlitDone.add(m);
+      if (m instanceof StandardMaterial && m.disableLighting) m.imageProcessingConfiguration = S.noTone;
+    }
+    const dm = (ctx as GameContext & { sky?: { dome: Mesh } }).sky?.dome.material;
+    if (dm && !unlitDone.has(dm)) {
+      unlitDone.add(dm);
+      if (dm instanceof StandardMaterial || dm instanceof PBRMaterial) dm.imageProcessingConfiguration = S.noTone;
+    }
+  };
+
+  let envTex: BaseTexture | null = null;
+  if (world.panorama) {
+    try {
+      envTex = new EquiRectangularCubeTexture(ctx.asset(world.panorama), scene, 128);
+      scene.environmentTexture = envTex;
+      scene.environmentIntensity = 0.3;
+    } catch (e) {
+      console.warn("ibl", e);
+    }
+  }
+
+  if (ctx.quality.name === "baja") {
+    let n = 0, acc = 0;
+    ctx.onFrame((dt) => {
+      acc += dt;
+      if (acc < 0.15) return;
+      acc = 0;
+      if (n < 40 || n % 20 === 0) markUnlit();
+      n++;
+    });
+    ctx.onDispose(() => envTex?.dispose());
+    return;
+  }
+
+  const dyn = new URLSearchParams(location.search).get("shadow") === "dyn";
+  const sun = ctx.lights.sun;
+  sun.autoUpdateExtends = false;
+  sun.autoCalcShadowZBounds = false;
+  sun.orthoLeft = -45;
+  sun.orthoRight = 45;
+  sun.orthoTop = 45;
+  sun.orthoBottom = -45;
+  sun.shadowMinZ = 1;
+  sun.shadowMaxZ = 160;
+  const sg = new ShadowGenerator(ctx.quality.name === "alta" ? 2048 : 1024, sun);
+  sg.usePercentageCloserFiltering = true;
+  sg.filteringQuality = ctx.quality.name === "alta" ? ShadowGenerator.QUALITY_HIGH : ShadowGenerator.QUALITY_MEDIUM;
+  sg.bias = 0.0006;
+  sg.normalBias = 0.02;
+  const map = sg.getShadowMap();
+  if (!map) throw new Error("Sin shadow map");
+  map.refreshRate = dyn ? RenderTargetTexture.REFRESHRATE_RENDER_ONEVERYFRAME : RenderTargetTexture.REFRESHRATE_RENDER_ONCE;
+  ctx.shadow.generator = sg;
+
+  const off = parseSun(world.sun.pos);
+  const casters = new Set<AbstractMesh>();
+  let dirty = true;
+  const last = new Vector3(1e9, 0, 1e9);
+
+  // Proyectan sombra real solo lo fijo (instancias de flora y terreno); lo que se mueve usa sombra fantasma.
+  const markMeshes = (): void => {
+    for (const mesh of scene.meshes) {
+      if (!(mesh instanceof Mesh || mesh instanceof InstancedMesh)) continue;
+      const m = mesh.material;
+      if (!m || mesh.name === "stars" || mesh.name === "rain") continue;
+      if ((m instanceof StandardMaterial && m.disableLighting) || (m.needAlphaBlending() && !m.needAlphaTesting())) continue;
+      if (!mesh.receiveShadows) mesh.receiveShadows = true;
+      const src: Mesh = mesh instanceof InstancedMesh ? mesh.sourceMesh : mesh;
+      const fixed = dyn || mesh instanceof InstancedMesh || src.hasThinInstances || GROUND_RE.test(mesh.name);
+      if (fixed && !casters.has(src)) {
+        casters.add(src);
+        sg.addShadowCaster(src, false);
+        dirty = true;
+      }
+    }
+  };
+
+  let n = 0, acc = 0, rt = 0;
+  ctx.onFrame((dt) => {
+    acc += dt;
+    if (acc < 0.15) return;
+    acc = 0;
+    if (n < 40 || n % 20 === 0) { markUnlit(); markMeshes(); }
+    n++;
+    const v = ctx.camera.globalPosition;
+    if (dyn) {
+      sun.position.set(v.x + off.x, off.y, v.z + off.z);
+      return;
+    }
+    // sombra guardada: se redibuja solo si caminaste > 9 m, aparecieron objetos nuevos o durante la carga
+    const mv = Math.hypot(v.x - last.x, v.z - last.z);
+    rt += 0.15;
+    if (mv > 9 || dirty || (n < 90 && rt >= 0.6)) {
+      rt = 0;
+      dirty = false;
+      last.set(v.x, 0, v.z);
+      sun.position.set(Math.round(v.x) + off.x, off.y, Math.round(v.z) + off.z);
+      map.refreshRate = RenderTargetTexture.REFRESHRATE_RENDER_ONCE;
+      map.resetRefreshCounter();
+    }
+  });
+
+  ctx.onDispose(() => {
+    sg.dispose();
+    ctx.shadow.generator = null;
+    envTex?.dispose();
+  });
+}
