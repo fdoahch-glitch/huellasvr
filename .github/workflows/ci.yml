@@ -26,7 +26,7 @@ jobs:
 
       - name: Add Android platform
         run: |
-          if [ ! -d "android" ]; then
+          if (-not (Test-Path android)) then
             npx cap add android
           else
             npx cap sync
