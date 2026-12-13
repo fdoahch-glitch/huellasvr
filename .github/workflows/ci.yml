@@ -38,6 +38,14 @@ jobs:
       - name: Build web app
         run: npm run build
 
+      - name: Sync again after build
+        run: npx cap sync
+
+      - name: Build Android APK
+        run: |
+          cd android
+          ./gradlew assembleDebug
+
       - uses: actions/upload-artifact@v4
         with:
           name: app-debug-apk
