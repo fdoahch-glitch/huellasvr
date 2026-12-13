@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Huellas VR</string>
+    <string name="title_activity_main">Huellas VR</string>
+    <string name="package_name">io.huellasvr.app</string>
+    <string name="custom_url_scheme">io.huellasvr.app</string>
+</resources>

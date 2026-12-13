@@ -14,5 +14,5 @@ export default defineConfig({
       }
     }
   },
-  server: { host: "0.0.0.0", watch: { ignored: ["**/*.png", "**/*.cjs", "**/*.txt"] } }
+  server: { host: "0.0.0.0", watch: { ignored: ["**/*.png", "**/*.cjs", "**/*.txt", "www/**"] } }
 });
