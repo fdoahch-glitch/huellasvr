@@ -28,17 +28,12 @@ jobs:
         run: |
           if (-not (Test-Path android)) {
             npx cap add android
-          } else {
-            npx cap sync
           }
-
-      - name: Sync project
-        run: npx cap sync
 
       - name: Build web app
         run: npm run build
 
-      - name: Sync again after build
+      - name: Sync project
         run: npx cap sync
 
       - name: Build Android APK
