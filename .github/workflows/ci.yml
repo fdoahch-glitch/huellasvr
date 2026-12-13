@@ -26,11 +26,11 @@ jobs:
 
       - name: Add Android platform
         run: |
-          if (-not (Test-Path android)) then
+          if (-not (Test-Path android)) {
             npx cap add android
-          else
+          } else {
             npx cap sync
-          fi
+          }
 
       - name: Sync project
         run: npx cap sync
