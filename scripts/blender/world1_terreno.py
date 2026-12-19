@@ -59,14 +59,79 @@ def construir_terreno(n, size, h, subdiv):
     return obj
 
 
+def _tex(nt, ruta, escala, no_color=False):
+    """Textura repetida cada `escala` metros sobre el terreno de 300 m."""
+    coord = nt.nodes.new("ShaderNodeTexCoord")
+    mp = nt.nodes.new("ShaderNodeMapping")
+    k = 300.0 / escala
+    mp.inputs["Scale"].default_value = (k, k, 1)
+    nt.links.new(coord.outputs["UV"], mp.inputs["Vector"])
+    t = nt.nodes.new("ShaderNodeTexImage")
+    t.image = bpy.data.images.load(str(RAIZ / ruta))
+    t.extension = "REPEAT"
+    if no_color:
+        t.image.colorspace_settings.name = "Non-Color"
+    nt.links.new(mp.outputs["Vector"], t.inputs["Vector"])
+    return t
+
+
 def material_terreno(obj):
+    """Color base = mapa del juego. Detalle = ps_forest (como el juego), a 3 m y 1,9 m para romper la repetición,
+    dividido por su media y limitado (modula, no reemplaza el color). Normal del mismo detalle."""
     mat = bpy.data.materials.new("mat_terreno_tolar")
     mat.use_nodes = True
     nt = mat.node_tree
     bsdf = nt.nodes["Principled BSDF"]
-    tex = nt.nodes.new("ShaderNodeTexImage")
-    tex.image = bpy.data.images.load(str(RAIZ / "public/img/atacamatitan_c.jpg"))
-    nt.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
+    base = nt.nodes.new("ShaderNodeTexImage")
+    base.image = bpy.data.images.load(str(RAIZ / "public/img/atacamatitan_c.jpg"))
+    d1 = _tex(nt, "public/img/ps_forest_d.jpg", 3.0)
+    d2 = _tex(nt, "public/img/ps_forest_d.jpg", 1.9)
+    n1 = _tex(nt, "public/img/ps_forest_n.jpg", 3.0, True)
+    n2 = _tex(nt, "public/img/ps_forest_n.jpg", 1.9, True)
+    media = (0.1537, 0.1077, 0.0613)
+    mezcla_d = nt.nodes.new("ShaderNodeMix")
+    mezcla_d.data_type = "RGBA"
+    mezcla_d.inputs["Factor"].default_value = 0.5
+    nt.links.new(d1.outputs["Color"], mezcla_d.inputs["A"])
+    nt.links.new(d2.outputs["Color"], mezcla_d.inputs["B"])
+    div = nt.nodes.new("ShaderNodeVectorMath")
+    div.operation = "DIVIDE"
+    div.inputs[1].default_value = media
+    nt.links.new(mezcla_d.outputs["Result"], div.inputs[0])
+    lim = nt.nodes.new("ShaderNodeVectorMath")
+    lim.operation = "MINIMUM"
+    lim.inputs[1].default_value = (1.55, 1.55, 1.55)
+    nt.links.new(div.outputs["Vector"], lim.inputs[0])
+    lim2 = nt.nodes.new("ShaderNodeVectorMath")
+    lim2.operation = "MAXIMUM"
+    lim2.inputs[1].default_value = (0.55, 0.55, 0.55)
+    nt.links.new(lim.outputs["Vector"], lim2.inputs[0])
+    mul = nt.nodes.new("ShaderNodeMix")
+    mul.data_type = "RGBA"
+    mul.blend_type = "MULTIPLY"
+    mul.inputs["Factor"].default_value = 0.8
+    nt.links.new(base.outputs["Color"], mul.inputs["A"])
+    nt.links.new(lim2.outputs["Vector"], mul.inputs["B"])
+    # Tinte "photo" del juego (photoTint 1.45/0.82/0.52, brillo 1.25 sobre luminancia 0.18), aproximado como multiplicación
+    tinte = nt.nodes.new("ShaderNodeMix")
+    tinte.data_type = "RGBA"
+    tinte.blend_type = "MULTIPLY"
+    tinte.inputs["Factor"].default_value = 1.0
+    tinte.inputs["B"].default_value = (1.15, 0.95, 0.8, 1)
+    nt.links.new(mul.outputs["Result"], tinte.inputs["A"])
+    bri = nt.nodes.new("ShaderNodeBrightContrast")
+    bri.inputs["Bright"].default_value = 0.0
+    nt.links.new(tinte.outputs["Result"], bri.inputs["Color"])
+    nt.links.new(bri.outputs["Color"], bsdf.inputs["Base Color"])
+    mezcla_n = nt.nodes.new("ShaderNodeMix")
+    mezcla_n.data_type = "RGBA"
+    mezcla_n.inputs["Factor"].default_value = 0.5
+    nt.links.new(n1.outputs["Color"], mezcla_n.inputs["A"])
+    nt.links.new(n2.outputs["Color"], mezcla_n.inputs["B"])
+    nm = nt.nodes.new("ShaderNodeNormalMap")
+    nm.inputs["Strength"].default_value = 0.8
+    nt.links.new(mezcla_n.outputs["Result"], nm.inputs["Color"])
+    nt.links.new(nm.outputs["Normal"], bsdf.inputs["Normal"])
     bsdf.inputs["Roughness"].default_value = 0.95
     obj.data.materials.append(mat)
 
@@ -92,15 +157,14 @@ def luz_y_cielo():
 
 
 def camara_prueba(h, n, size):
-    # Altura de ojo 1,6 m en el origen, mirando hacia +X
-    i = j = n // 2
-    y0 = h[j * n + i] + 1.6
+    """Misma cámara que el juego al entrar: ojos a 1,4 m en el origen, mirando hacia -Z (Babylon), fov vertical 80°."""
     cam = bpy.data.cameras.new("cam_prueba")
-    cam.lens = 24
+    cam.sensor_fit = "VERTICAL"
+    cam.angle_y = math.radians(80)
     c = bpy.data.objects.new("cam_prueba", cam)
     bpy.context.collection.objects.link(c)
-    c.location = (0, 0, y0)
-    c.rotation_euler = (math.radians(88), 0, math.radians(-90))
+    c.location = (0, 0, h[(n // 2) * n + n // 2] + 1.4)
+    c.rotation_euler = (math.radians(90), 0, 0)   # mira hacia +Y de Blender = -Z de Babylon
     bpy.context.scene.camera = c
 
 
@@ -125,6 +189,7 @@ def main():
         sc.cycles.device = "CPU"
         sc.cycles.samples = 48
         sc.cycles.use_denoising = True
+        sc.view_settings.view_transform = "Standard"
         sc.render.resolution_x, sc.render.resolution_y = 960, 540
         sc.render.filepath = str(SALIDA / "world1_terreno_prueba.png")
         bpy.ops.render.render(write_still=True)
