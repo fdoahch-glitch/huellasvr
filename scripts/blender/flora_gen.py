@@ -266,35 +266,47 @@ def arbusto(seed=1):
 ROCA_BASE = (0.55, 0.28, 0.17)    # rockColor #b8704c en lineal aproximado
 
 
+def _cortes(rng, n, radio):
+    """Planos de corte aleatorios (normal, distancia): recortan la forma como fracturas de roca."""
+    out = []
+    for _ in range(n):
+        v = Vector((rng.gauss(0, 1), rng.gauss(0, 1), rng.gauss(0, 1) * 0.8)).normalized()
+        out.append((v, radio * rng.uniform(0.62, 0.9)))
+    return out
+
+
 def roca(seed=1, subdiv=4, aplanada=0.75, rugosidad=0.18, estratos=True):
-    """Roca de arenisca roja: icosfera desplazada por ruido a dos escalas, base plana y bandas (estratos) horizontales."""
+    """Roca de arenisca roja angulosa: icosfera recortada por planos de fractura, ruido fino y bandas horizontales."""
     rng = random.Random(seed)
     bm = bmesh.new()
     bmesh.ops.create_icosphere(bm, subdivisions=subdiv, radius=0.5)
     luv, lc = _capas(bm)
     off = Vector((rng.uniform(0, 50), rng.uniform(0, 50), rng.uniform(0, 50)))
     sx, sy = rng.uniform(0.85, 1.3), rng.uniform(0.85, 1.3)
+    cortes = _cortes(rng, rng.randint(7, 10), 0.5)
     for v in bm.verts:
         p = v.co.copy()
-        n1 = noise.noise(p * 2.2 + off)
-        n2 = noise.noise(p * 7.0 + off) * 0.35
-        # caras angulosas: cuantiza un poco el ruido
-        d = 1 + (n1 + n2) * rugosidad * 2 + round(n1 * 3) / 3 * rugosidad * 0.6
-        v.co = Vector((p.x * sx * d, p.y * sy * d, p.z * aplanada * d))
+        for nrm, d in cortes:
+            dist = p.dot(nrm)
+            if dist > d:
+                p -= nrm * (dist - d)
+        n1 = noise.noise(p * 2.6 + off)
+        n2 = noise.noise(p * 9.0 + off) * 0.3
+        d_ = 1 + (n1 * 0.5 + n2) * rugosidad
+        v.co = Vector((p.x * sx * d_, p.y * sy * d_, p.z * aplanada * d_))
     mz = min(v.co.z for v in bm.verts)
     for v in bm.verts:
-        v.co.z = max(v.co.z, mz * 0.55) - mz * 0.55   # base plana apoyada en z=0
+        v.co.z = max(v.co.z, mz * 0.55) - mz * 0.55
     zmax = max(v.co.z for v in bm.verts) or 1
     for f in bm.faces:
         f.smooth = False
         for lp in f.loops:
             z = lp.vert.co.z / zmax
-            banda = 0.88 + 0.12 * math.sin(z * 24 + noise.noise(lp.vert.co * 3) * 3) if estratos else 1
-            alt = 0.75 + 0.35 * z
-            k = banda * alt * (1 + rng.uniform(-0.04, 0.04))
+            banda = 0.86 + 0.14 * math.sin(z * 22 + noise.noise(lp.vert.co * 3) * 3) if estratos else 1
+            alt = 0.72 + 0.4 * z
+            k = banda * alt * (1 + rng.uniform(-0.05, 0.05))
             lp[lc] = (ROCA_BASE[0] * k, ROCA_BASE[1] * k, ROCA_BASE[2] * k, 1)
             lp[luv].uv = (lp.vert.co.x * 2, lp.vert.co.y * 2)
-    # normaliza a ~1 de alto como los GLB del juego
     h = max(v.co.z for v in bm.verts)
     for v in bm.verts:
         v.co *= 1.0 / h
@@ -321,6 +333,14 @@ def cerro(seed=1):
         n1 = noise.noise(Vector((p.x * 3.2, p.y * 3.2, z * 4)) + off) * 0.22
         n2 = noise.noise(Vector((p.x * 9, p.y * 9, z * 12)) + off) * 0.07
         v.co = Vector((p.x * ancho * (1 + n1 + n2), p.y * ancho * (1 + n1 + n2), zt * 1.0))
+    cortes = _cortes(rng, 9, 0.5)
+    for v in bm.verts:
+        p = v.co
+        for nrm, d in cortes:
+            nh = Vector((nrm.x, nrm.y, nrm.z * 0.15)).normalized()
+            dist = p.dot(nh)
+            if dist > d * 0.95:
+                p -= nh * (dist - d * 0.95)
     zmin = min(v.co.z for v in bm.verts)
     for v in bm.verts:
         v.co.z = max(v.co.z - zmin, 0)
@@ -328,7 +348,7 @@ def cerro(seed=1):
     for v in bm.verts:
         v.co.z /= h
     for f in bm.faces:
-        f.smooth = True
+        f.smooth = False
         for lp in f.loops:
             z = lp.vert.co.z
             banda = 0.82 + 0.18 * math.sin(z * 38 + noise.noise(lp.vert.co * 2.5) * 4)

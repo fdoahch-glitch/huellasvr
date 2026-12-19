@@ -96,6 +96,35 @@ def montanas():
     me.materials.append(m)
     o = bpy.data.objects.new("montanas", me)
     bpy.context.collection.objects.link(o)
+    # más detalle real: subdivide una vez, desplaza con ruido por vértice (mayor en cumbres) y añade estratos al color
+    import bmesh
+    from mathutils import noise
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=1, use_grid_fill=True)
+    cl = bm.loops.layers.color.get("Color") or bm.loops.layers.color.active
+    vcol = bm.verts.layers.float_color.get("Color") if hasattr(bm.verts.layers, "float_color") else None
+    bm.normal_update()
+    zmax = max(v.co.z for v in bm.verts) or 1
+    for v in bm.verts:
+        u = max(0.0, min(1.0, v.co.z / zmax))
+        a = noise.noise(v.co * 0.09) * 5.0 + noise.noise(v.co * 0.35) * 1.6 + noise.noise(v.co * 1.2) * 0.4
+        v.co += v.normal * a * (0.15 + 0.85 * u)
+    bm.to_mesh(me)
+    bm.free()
+    ca = me.color_attributes.get("Color")
+    if ca:
+        # estratos: bandas horizontales claras/oscuras sobre el color original
+        for lp in me.loops:
+            pass
+        for i, v in enumerate(me.vertices):
+            if ca.domain == "POINT":
+                z = v.co.z
+                k = 0.88 + 0.12 * math.sin(z * 0.9 + noise.noise(v.co * 0.15) * 4)
+                c = ca.data[i].color
+                ca.data[i].color = (c[0] * k, c[1] * k, c[2] * k, 1)
+    for p in me.polygons:
+        p.use_smooth = True
     return o
 
 
@@ -386,6 +415,10 @@ def main():
     cam_arbol = camara("cam_arbol", (-60, -95, 3), (-45, -108, 12), 60)
     SALIDA.mkdir(parents=True, exist_ok=True)
     bpy.ops.wm.save_as_mainfile(filepath=str(SALIDA / "world1_escena.blend"))
+    bpy.ops.export_scene.gltf(filepath=str(SALIDA / "world1_escena.glb"), export_format="GLB", export_apply=True,
+                              export_cameras=False, export_lights=False, export_yup=True)
+    tris = sum(len(o.data.polygons) for o in bpy.data.objects if o.type == "MESH")
+    print("[world1] objetos:", len(bpy.data.objects), "| polígonos totales (con instancias):", tris)
     if a.render:
         render(cam_juego, SALIDA / "w1_cam_juego.png", a.samples)
         render(cam_ancha, SALIDA / "w1_cam_ancha.png", a.samples)
