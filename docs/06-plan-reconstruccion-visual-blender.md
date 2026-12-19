@@ -97,7 +97,7 @@ Estados: **Pendiente**, **En curso**, **Bloqueada**, **Completada**.
 | ID | Tarea | Estado | Evidencia requerida |
 |---|---|---|---|
 | B01 | Auditar generadores, assets y configuración de los cinco mundos | Completada | [Auditoría B01](07-auditoria-b01-mundos-blender.md): runtime, cinco configuraciones PUB, assets, subsistemas y riesgos documentados |
-| B02 | Capturar línea base visual y de rendimiento | Pendiente | Capturas reproducibles y métricas de portada + cinco mundos |
+| B02 | Capturar línea base visual y de rendimiento | En curso | Pruebas E2E ampliadas para generar PNG y JSON por mundo; pendiente validar Actions y artefactos |
 | B03 | Crear fichas de reconstrucción fiel por mundo | Pendiente | Composición, escala, recorrido, landmarks y referencias |
 | B04 | Crear estructura de escenas Blender y scripts Python | Pendiente | Scripts y escenas reproducibles versionados |
 | B05 | Crear workflow Blender headless en GitHub Actions | Pendiente | Job ejecutado, versión fijada y logs |
@@ -121,6 +121,7 @@ Estados: **Pendiente**, **En curso**, **Bloqueada**, **Completada**.
 |---|---|---|---|
 | 2026-12-19 | Plan | Documento inicial publicado; B01–B18 permanecen pendientes | Commit de publicación |
 | 2026-12-19 | B01 | Auditoría estática completada; identificada arquitectura activa, assets reutilizables, generación procedural y riesgos de integración. B02 pendiente. | [Auditoría](07-auditoria-b01-mundos-blender.md); commit 792b0ec |
+| 2026-12-19 | B02 | En curso: pruebas E2E ahora guardan capturas PNG y métricas JSON de geometría, mallas activas, FPS observado, cámara, assets y configuración de cada mundo. | Commit 1d200f4; ejecución Actions en curso |
 
 ## 7. Regla de cierre de cada tarea
 
