@@ -361,7 +361,8 @@ def roca(seed=1, subdiv=None, aplanada=0.75, rugosidad=0.18, estratos=True):
                 p -= nrm * (dist - d)
         n1 = noise.noise(p * 2.6 + off)
         n2 = noise.noise(p * 9.0 + off) * 0.3
-        d_ = 1 + (n1 * 0.5 + n2) * rugosidad
+        n3 = noise.noise(p * 21.0 + off) * 0.12 if subdiv >= 3 else 0
+        d_ = 1 + (n1 * 0.5 + n2 + n3) * rugosidad
         v.co = Vector((p.x * sx * d_, p.y * sy * d_, p.z * aplanada * d_))
     mz = min(v.co.z for v in bm.verts)
     for v in bm.verts:
@@ -374,7 +375,19 @@ def roca(seed=1, subdiv=None, aplanada=0.75, rugosidad=0.18, estratos=True):
             banda = 0.86 + 0.14 * math.sin(z * 22 + noise.noise(lp.vert.co * 3) * 3) if estratos else 1
             alt = 0.72 + 0.4 * z
             k = banda * alt * (1 + rng.uniform(-0.05, 0.05))
-            lp[lc] = (ROCA_BASE[0] * k, ROCA_BASE[1] * k, ROCA_BASE[2] * k, 1)
+            pc = lp.vert.co
+            # grietas oscuras, manchas de líquen en las caras que miran arriba, polvo en la base y variación de tono entre zonas
+            grieta = 0.5 + 0.5 * min(1.0, abs(noise.noise(pc * 5.5 + off)) / 0.05)
+            zona = 0.9 + 0.2 * noise.noise(pc * 1.7 + off * 0.5)
+            col = [ROCA_BASE[0] * k * grieta * zona, ROCA_BASE[1] * k * grieta * zona, ROCA_BASE[2] * k * grieta * zona]
+            if f.normal.z > 0.35 and noise.noise(pc * 3.2 + off * 2) > 0.12:
+                m = min(0.65, (noise.noise(pc * 3.2 + off * 2) - 0.12) * 2.2)
+                liq = (0.20 * k, 0.24 * k, 0.07 * k)
+                col = [col[i] * (1 - m) + liq[i] * m for i in range(3)]
+            if z < 0.14:
+                m = (0.14 - z) / 0.14 * 0.45
+                col = [col[i] * (1 - m) + (0.30, 0.20, 0.13)[i] * m for i in range(3)]
+            lp[lc] = (col[0], col[1], col[2], 1)
             lp[luv].uv = (lp.vert.co.x * 2, lp.vert.co.y * 2)
     h = max(v.co.z for v in bm.verts)
     for v in bm.verts:

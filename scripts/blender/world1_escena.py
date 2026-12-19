@@ -386,7 +386,7 @@ def cielo(rot_deg=23):
 
 # ---------------------------------------------------------------- horneado del terreno (para el GLB)
 
-def _hornear(obj, tipo, nombre, res, ruta, no_color=False, **kw):
+def _hornear(obj, tipo, nombre, res, ruta, no_color=False, muestras=4, **kw):
     mat = obj.data.materials[0]
     nt = mat.node_tree
     img = bpy.data.images.new(nombre, res, res)
@@ -402,7 +402,7 @@ def _hornear(obj, tipo, nombre, res, ruta, no_color=False, **kw):
     sc = bpy.context.scene
     sc.render.engine = "CYCLES"
     sc.cycles.device = "CPU"
-    sc.cycles.samples = 4
+    sc.cycles.samples = muestras
     bpy.ops.object.bake(type=tipo, margin=8, **kw)
     nt.nodes.remove(nodo)
     img.filepath_raw = str(ruta)
@@ -414,6 +414,13 @@ def _hornear(obj, tipo, nombre, res, ruta, no_color=False, **kw):
 def hornear_terreno(obj, res):
     """Hornea color (con detalle y tinte) y normales del terreno a texturas; devuelve un material simple exportable a glTF."""
     albedo = _hornear(obj, "DIFFUSE", "terreno_albedo", res, SALIDA / f"terreno_albedo_{res}.jpg", pass_filter={"COLOR"})
+    # oclusión ambiental con toda la escena (rocas y árboles dejan sombra de contacto en el suelo): se multiplica al color
+    ao = _hornear(obj, "AO", "terreno_ao", res, SALIDA / f"terreno_ao_{res}.jpg", muestras=24)
+    import cv2, numpy as np
+    a = cv2.imread(str(albedo)).astype(np.float32)
+    o = cv2.imread(str(ao)).astype(np.float32) / 255
+    o = 0.45 + 0.55 * np.clip(o, 0, 1)
+    cv2.imwrite(str(albedo), np.clip(a * o, 0, 255).astype(np.uint8), [cv2.IMWRITE_JPEG_QUALITY, 92])
     normal = _hornear(obj, "NORMAL", "terreno_normal", res, SALIDA / f"terreno_normal_{res}.jpg", no_color=True)
     m = bpy.data.materials.new("terreno_tolar_export")
     m.use_nodes = True

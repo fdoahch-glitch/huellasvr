@@ -31,6 +31,14 @@ export async function setupBlenderWorld(ctx: GameContext): Promise<void> {
     if (!(mat instanceof PBRMaterial)) continue;
     if (mat.name === "montanas") mat.fogEnabled = false;
     if (mat.name === "hojas") mat.albedoColor.scaleInPlace(0.8);
+    if (/^agua/i.test(mat.name)) {
+      // agua: lisa y reflectante (toma el reflejo del cielo/entorno), sin brillo metálico
+      mat.metallic = 0;
+      mat.roughness = 0.04;
+      mat.environmentIntensity = 1.6;
+      mat.indexOfRefraction = 1.33;
+      mat.backFaceCulling = false;
+    }
     if (mat.name === "terreno_tolar_export") {
       // detalle fino repetido cada ~3 m sobre el color horneado (el horneado solo llega a ~15 cm/píxel)
       const det = (ctx.world.terrain as { detail?: { sand?: { d: string; size: number } } } | undefined)?.detail?.sand;
@@ -49,6 +57,14 @@ export async function setupBlenderWorld(ctx: GameContext): Promise<void> {
     const esTerreno = /terreno/i.test(m.name);
     m.receiveShadows = true;
     if (gen && !esTerreno && !/montanas|cauce|barra/i.test(m.name)) gen.addShadowCaster(m);
+    // Distancia de dibujo: lo pequeño desaparece a lo lejos (no se nota y ahorra miles de triángulos)
+    m.computeWorldMatrix(true);
+    const r = m.getBoundingInfo().boundingSphere.radiusWorld;
+    const lejos = ctx.quality.name === "baja" ? 0.6 : ctx.quality.name === "media" ? 0.8 : 1;
+    if (!esTerreno && !/montanas|cauce|barra|agua/i.test(m.name)) {
+      if (r < 1.2) m.addLODLevel(75 * lejos, null);
+      else if (r < 4) m.addLODLevel(170 * lejos, null);
+    }
     m.freezeWorldMatrix();
     m.doNotSyncBoundingInfo = true;
   }

@@ -31,7 +31,7 @@ jobs:
         with:
           python-version: "3.13"
       - name: Instalar Blender como módulo de Python (bpy 5.3.1, el mismo con que se probó)
-        run: pip install bpy==5.3.1
+        run: pip install bpy==5.3.1 opencv-python-headless
       - name: Exportar ${{ matrix.mundo }} (${{ matrix.calidad }})
         run: python scripts/blender/world1_escena.py --mundo ${{ matrix.mundo }} --calidad ${{ matrix.calidad }}
       - uses: actions/upload-artifact@v4
