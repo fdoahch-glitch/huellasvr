@@ -136,7 +136,9 @@ def rellenar(h, n, size, cfg, datos_n, rng_seed=7):
     rng = random.Random(rng_seed)
     fn = cfg["forestN"]
     meta = {"araucaria_adulta": fn["adult"], "araucaria_joven": fn["young"], "helecho": fn["fern"], "arbusto": fn["shrub"], "nothofagus": fn.get("noth", 0)}
-    extra = {g: max(0, meta[g] - datos_n.get(g, 0)) for g in meta}
+    # menos relleno de árboles en media/baja (el relleno de arbustos y helechos ya baja con DENSIDAD)
+    f = {"alta": 1.0, "media": 0.7, "baja": 0.5}[CAL["nombre"]]
+    extra = {g: max(0, round(meta[g] * (f if g.startswith(("araucaria", "nothofagus")) else 1)) - datos_n.get(g, 0)) for g in meta}
     rios = cfg["rivers"]
     barras = cfg["bars"]
 
@@ -186,10 +188,11 @@ def crear_prototipos():
         me.materials.append(cor)
         me.materials.append(hoj)
     P["roca"] = [fg.roca(s) for s in range(51, 57)]
+    P["roca_peq"] = [fg.roca(s, subdiv=max(1, fg.Q["sr"] - 2)) for s in range(101, 105)]
     P["roca_alta"] = [fg.roca(s, aplanada=1.0, rugosidad=0.22) for s in range(61, 64)]
     P["cerro"] = [fg.cerro(s) for s in (81, 82)]
     P["guijarro"] = [fg.roca(s, subdiv=max(1, fg.Q["sr"] - 2), rugosidad=0.14, estratos=False) for s in range(71, 75)]
-    for k in ("roca", "roca_alta", "guijarro", "cerro"):
+    for k in ("roca", "roca_peq", "roca_alta", "guijarro", "cerro"):
         for me in P[k]:
             me.materials.append(roc)
     return P
@@ -248,7 +251,11 @@ def colocar(P, datos):
             if llave in vistos:
                 continue
             vistos.add(llave)
-            variantes = P[grupo]
+            if grupo == "roca" and sx < 1.6:
+                grupo_p = "roca_peq"   # rocas chicas: menos polígonos (hay cientos y suman millones)
+            else:
+                grupo_p = grupo
+            variantes = P[grupo_p]
             me = variantes[(i * 7 + int(abs(x * 13 + z * 7))) % len(variantes)]
             o = bpy.data.objects.new(f"{grupo}_{n.get(grupo, 0)}", me)
             o.location = (x, -z, y)
@@ -456,6 +463,11 @@ NOMBRES = {"atacamatitan": ("world1", "tolar"), "arackar": ("arackar", "arackar"
            "stegouros": ("stegouros", "stegouros"), "aysen": ("aysen", "aysen")}
 
 
+# Color de la roca por mundo (lineal). El juego usa el mismo rockColor (#b8704c) en todos; aquí se ajusta al paisaje de cada uno.
+ROCAS = {"atacamatitan": (0.55, 0.28, 0.17), "arackar": (0.50, 0.34, 0.22), "patagonia": (0.26, 0.24, 0.21),
+         "stegouros": (0.30, 0.22, 0.15), "aysen": (0.24, 0.24, 0.23)}
+
+
 def configurar_mundo(mundo, cfg):
     """Rellena wt.M con los datos del mundo (color, cielo, detalle, tinte y sol) tomados de la config del juego."""
     d, nombre = NOMBRES[mundo]
@@ -467,6 +479,7 @@ def configurar_mundo(mundo, cfg):
     h = sol["color"].lstrip("#")
     col = tuple(int(h[i:i + 2], 16) / 255 for i in (0, 2, 4))
     pref = {"patagonia": "gonkoken"}.get(mundo, mundo)
+    fg.set_roca_base(ROCAS.get(mundo, ROCAS["atacamatitan"]))
     wt.M.update(dir=d, nombre=nombre, bark=f"public/img/{pref}_bark.jpg", color=t["color"], sky=cfg["panorama"] if "panorama" in cfg and cfg["panorama"] else f"img/{mundo}_sky.jpg",
                 detalle=(det["d"], det["n"], tuple(det["mean"]), det["size"], det["size"] * 0.63),
                 tinte=tuple(1 + (v - 1) * 0.3 for v in pt), sol=(pos, col, sol["intensity"]))

@@ -326,7 +326,12 @@ def nothofagus(seed=1):
 
 # ---------------------------------------------------------------- rocas
 
-ROCA_BASE = (0.55, 0.28, 0.17)    # rockColor #b8704c en lineal aproximado
+ROCA_BASE = (0.55, 0.28, 0.17)    # rockColor #b8704c en lineal aproximado (Tolar)
+
+
+def set_roca_base(c):
+    global ROCA_BASE
+    ROCA_BASE = tuple(c)
 
 
 def _cortes(rng, n, radio):
