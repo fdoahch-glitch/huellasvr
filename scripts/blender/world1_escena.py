@@ -101,7 +101,8 @@ def montanas():
     from mathutils import noise
     bm = bmesh.new()
     bm.from_mesh(me)
-    bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=1, use_grid_fill=True)
+    if CAL['nombre'] == 'alta':
+        bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=1, use_grid_fill=True)
     cl = bm.loops.layers.color.get("Color") or bm.loops.layers.color.active
     vcol = bm.verts.layers.float_color.get("Color") if hasattr(bm.verts.layers, "float_color") else None
     bm.normal_update()
@@ -183,7 +184,7 @@ def crear_prototipos():
     P["roca"] = [fg.roca(s) for s in range(51, 57)]
     P["roca_alta"] = [fg.roca(s, aplanada=1.0, rugosidad=0.22) for s in range(61, 64)]
     P["cerro"] = [fg.cerro(s) for s in (81, 82)]
-    P["guijarro"] = [fg.roca(s, subdiv=2, rugosidad=0.14, estratos=False) for s in range(71, 75)]
+    P["guijarro"] = [fg.roca(s, subdiv=max(1, fg.Q["sr"] - 2), rugosidad=0.14, estratos=False) for s in range(71, 75)]
     for k in ("roca", "roca_alta", "guijarro", "cerro"):
         for me in P[k]:
             me.materials.append(roc)
@@ -217,6 +218,10 @@ def clasificar(clave):
     return None
 
 
+DENSIDAD = {"alta": 1.0, "media": 0.7, "baja": 0.4}
+CAL = {"nombre": "alta"}
+
+
 def colocar(P, datos):
     col = bpy.data.collections.new("flora_tolar")
     bpy.context.scene.collection.children.link(col)
@@ -228,6 +233,8 @@ def colocar(P, datos):
             continue
         for i, (x, y, z, sx, sy, sz, ry) in enumerate(v["inst"]):
             if sx < 0.05 or sy < 0.05:
+                continue
+            if grupo in ("arbusto", "guijarro", "helecho") and ((int(abs(x * 7 + z * 13)) % 100) / 100.0) >= DENSIDAD[CAL["nombre"]]:
                 continue
             llave = (grupo, round(x, 1), round(z, 1))
             if llave in vistos:
@@ -270,6 +277,9 @@ def colocar_extra(P, h, n, size, cfg, cuentas):
             if abs(ground_y(h, n, size, x + 1.5, z) - ground_y(h, n, size, x - 1.5, z)) > 1.4:
                 continue
             s_ = rng.uniform(*base[g])
+            if g in ("arbusto", "helecho") and rng.random() >= DENSIDAD[CAL["nombre"]]:
+                k += 1
+                continue
             me = P[g][rng.randrange(len(P[g]))]
             o = bpy.data.objects.new(f"{g}_x{k}", me)
             o.location = (x, -z, ground_y(h, n, size, x, z))
@@ -391,11 +401,18 @@ def main():
     ap.add_argument("--render", action="store_true")
     ap.add_argument("--samples", type=int, default=48)
     ap.add_argument("--subdiv", type=int, default=1)
+    ap.add_argument("--calidad", default="alta", choices=["alta", "media", "baja"])
     a = ap.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:])
+    CAL["nombre"] = a.calidad
+    fg.set_calidad(a.calidad)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     cfg = json.loads((RAIZ / "src/data/worlds.generated.json").read_text())["PUB"]["atacamatitan"]
     n, size, h = wt.cargar_alturas()
-    obj = wt.construir_terreno(n, size, h, a.subdiv)
+    if a.calidad == "baja":   # rejilla a la mitad (75x75) para celulares
+        m = (n - 1) // 2 + 1
+        h = [h[(2 * j) * n + 2 * i] for j in range(m) for i in range(m)]
+        n = m
+    obj = wt.construir_terreno(n, size, h, a.subdiv if a.calidad == "alta" else 0)
     wt.material_terreno(obj)
     # sol
     wt.luz_y_cielo()
@@ -414,15 +431,15 @@ def main():
     cam_ancha = camara("cam_ancha", (0, -120, 55), (0, 0, 8), 60)
     cam_arbol = camara("cam_arbol", (-60, -95, 3), (-45, -108, 12), 60)
     SALIDA.mkdir(parents=True, exist_ok=True)
-    bpy.ops.wm.save_as_mainfile(filepath=str(SALIDA / "world1_escena.blend"))
-    bpy.ops.export_scene.gltf(filepath=str(SALIDA / "world1_escena.glb"), export_format="GLB", export_apply=True,
+    bpy.ops.wm.save_as_mainfile(filepath=str(SALIDA / f"world1_escena_{a.calidad}.blend"))
+    bpy.ops.export_scene.gltf(filepath=str(SALIDA / f"world1_escena_{a.calidad}.glb"), export_format="GLB", export_apply=True,
                               export_cameras=False, export_lights=False, export_yup=True)
     tris = sum(len(o.data.polygons) for o in bpy.data.objects if o.type == "MESH")
     print("[world1] objetos:", len(bpy.data.objects), "| polígonos totales (con instancias):", tris)
     if a.render:
-        render(cam_juego, SALIDA / "w1_cam_juego.png", a.samples)
-        render(cam_ancha, SALIDA / "w1_cam_ancha.png", a.samples)
-        render(cam_arbol, SALIDA / "w1_cam_arbol.png", a.samples)
+        render(cam_juego, SALIDA / f"w1_{a.calidad}_cam_juego.png", a.samples)
+        render(cam_ancha, SALIDA / f"w1_{a.calidad}_cam_ancha.png", a.samples)
+        render(cam_arbol, SALIDA / f"w1_{a.calidad}_cam_arbol.png", a.samples)
 
 
 if __name__ == "__main__":
