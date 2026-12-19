@@ -52,7 +52,7 @@ function makeStepSound(ctx: GameContext): (water: number) => void {
       const f = ac.createBiquadFilter();
       const g = ac.createGain();
       const t = ac.currentTime;
-      if (water > 0.08) {
+      if (water > 0.04) {
         f.type = "bandpass"; f.frequency.value = 1400 + Math.random() * 900; f.Q.value = 0.9;
         g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.10 + Math.min(water, 0.8) * 0.12, t + 0.03);
         g.gain.exponentialRampToValueAtTime(0.0001, t + 0.32);
@@ -90,8 +90,8 @@ export async function setupGait(ctx: GameContext): Promise<void> {
     const p = ctx.rig.position;
     probeT += dt;
     if (probeT > 0.12 && (Math.abs(p.x - lastX) + Math.abs(p.z - lastZ) > 1e-4 || probeT > 1)) { probeT = 0; depth = probe(p.x, p.z); }
-    if (depth > 0.1) {
-      const k = 1 - 0.55 * Math.min(1, depth / 0.9);
+    if (depth > 0.04) {
+      const k = 1 - 0.55 * Math.min(1, depth / 0.5);
       p.x = lastX + (p.x - lastX) * k;
       p.z = lastZ + (p.z - lastZ) * k;
     }
@@ -99,7 +99,7 @@ export async function setupGait(ctx: GameContext): Promise<void> {
     const on = s.moving && !getState(ctx).stereo;
     s.amp += ((on ? 1 : 0) - s.amp) * Math.min(1, dt * EASE);
     const ph0 = s.phase;
-    s.phase += (s.moved / (STRIDE * (depth > 0.1 ? 1.35 : 1))) * Math.PI * 2;
+    s.phase += (s.moved / (STRIDE * (depth > 0.04 ? 1.35 : 1))) * Math.PI * 2;
     if (!getState(ctx).stereo && Math.floor(s.phase / Math.PI) > Math.floor(ph0 / Math.PI) && performance.now() - lastStep > 180) { lastStep = performance.now(); step(depth); }
     s.moved = 0;
     s.moving = false;
