@@ -7,6 +7,9 @@ on:
   pull_request:
     branches: [ main ]
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: windows-latest
@@ -66,3 +69,13 @@ jobs:
         with:
           name: app-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Publicar APK en Releases (solo en main)
+        if: github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk HuellasVR.apk
+          gh release delete ultima -y --cleanup-tag || true
+          gh release create ultima HuellasVR.apk --target "${{ github.sha }}" --title "Huellas VR - última compilación" --notes "APK generado automáticamente desde main. Para actualizar: Actions > Build APK and verify worlds > Run workflow."
