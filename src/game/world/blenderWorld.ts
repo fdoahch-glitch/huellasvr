@@ -1,4 +1,4 @@
-import { LoadAssetContainerAsync, Mesh, type AbstractMesh } from "@babylonjs/core";
+import { LoadAssetContainerAsync, Mesh, PBRMaterial, Texture, type AbstractMesh } from "@babylonjs/core";
 import "@babylonjs/loaders/glTF";
 import type { GameContext } from "../context";
 
@@ -19,6 +19,22 @@ export async function setupBlenderWorld(ctx: GameContext): Promise<void> {
     if (REEMPLAZADAS.test(m.name) && !container.meshes.includes(m)) {
       m.setEnabled(false);
       m.isVisible = false;
+    }
+  }
+
+  // Mismos ajustes de niebla que los originales: las montañas no se ven afectadas por la niebla (mountains.ts).
+  for (const mat of container.materials) {
+    if (!(mat instanceof PBRMaterial)) continue;
+    if (mat.name === "montanas") mat.fogEnabled = false;
+    if (mat.name === "hojas") mat.albedoColor.scaleInPlace(0.8);
+    if (mat.name === "terreno_tolar_export") {
+      // detalle fino repetido cada ~3 m sobre el color horneado (el horneado solo llega a ~15 cm/píxel)
+      const d = new Texture(ctx.asset("img/ps_forest_d.jpg"), ctx.scene);
+      d.uScale = d.vScale = 100;
+      mat.detailMap.texture = d;
+      mat.detailMap.isEnabled = true;
+      mat.detailMap.diffuseBlendLevel = 0.35;
+      mat.detailMap.bumpLevel = 0;
     }
   }
 
