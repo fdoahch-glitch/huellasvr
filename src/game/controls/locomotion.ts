@@ -1,10 +1,11 @@
 import { Color3, Constants, Mesh, MeshBuilder, StandardMaterial, Vector3 } from "@babylonjs/core";
 import type { GameContext } from "../context";
 import { getGuard } from "./guard";
+import { reportMove } from "./gait";
 import { eyePos, forward3, getState, groundHit, hideWelcome, pickDino } from "./state";
 
 const TAP_PX = 12;
-const GLIDE_SPEED = 12;   // m/s: el original salta al punto; aquí se desliza muy rápido para no marear
+const WALK_SPEED = 2.5;   // m/s: paso de caminata tranquila; se acelera y frena suavemente
 
 /** Material plano sin luz ni niebla, siempre por encima del suelo (depthTest apagado como en el original). */
 export function flatMaterial(ctx: GameContext, name: string, color: string, alpha: number): StandardMaterial {
@@ -43,6 +44,7 @@ export async function setupLocomotion(ctx: GameContext): Promise<void> {
 
   let target: { x: number; z: number } | null = null;
   let walking = false;
+  let speed = 0;   // velocidad actual: sube hasta WALK_SPEED y baja al llegar
   const nav = ctx.nav;
   nav.enabled = true;
   Object.defineProperty(nav, "walking", { configurable: true, get: () => walking });
@@ -94,14 +96,20 @@ export async function setupLocomotion(ctx: GameContext): Promise<void> {
     if (target) {
       const p = ctx.rig.position;
       const dx = target.x - p.x, dz = target.z - p.z, dist = Math.hypot(dx, dz);
+      speed += (WALK_SPEED - speed) * Math.min(1, dt * 2.5);
       if (dist < 0.05) { target = null; walking = false; }
       else {
-        const step = Math.min(dist, GLIDE_SPEED * dt);
+        // frena suavemente al acercarse al destino
+        const v = Math.min(speed, Math.max(0.3, dist * 2));
+        const step = Math.min(dist, v * dt);
         const q = guard.resolve(p.x + (dx / dist) * step, p.z + (dz / dist) * step, p.x, p.z);
         const moved = Math.hypot(q[0] - p.x, q[1] - p.z);
         p.x = q[0]; p.z = q[1];
-        if (moved < step * 0.15) { target = null; walking = false; }   // bloqueado
+        reportMove(ctx, moved);
+        if (moved < step * 0.15) { target = null; walking = false; speed = 0; }   // bloqueado
       }
+    } else {
+      speed += (0 - speed) * Math.min(1, dt * 4);
     }
 
     let g = null;

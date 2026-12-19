@@ -3,6 +3,7 @@ import { createContext, type DisposableContext } from "./createContext";
 import { buildDinoList, publishedWorlds, realMode } from "./config";
 import { setupWorldEnvironment } from "./world";
 import { setupFlora } from "./flora";
+import { setupBlenderWorld } from "./world/blenderWorld";
 import { setupDinos, warmUp } from "./dinos";
 import { setupControls, enterVisor, exitVisor, isVisorActive } from "./controls";
 import { setupAtmosphere, cycleTimeOfDay, toggleRain, toggleMute, setQuality } from "./atmosphere";
@@ -51,6 +52,7 @@ async function boot(): Promise<void> {
     await setupHub(ctx, { goWorld, onProgress: hud.setProgress });
   } else {
     await setupFlora(ctx);
+    if (params.get("blender") !== "0" && worldKey !== "portada") await setupBlenderWorld(ctx);
     ctx.events.addEventListener("dino-loaded", (e) => {
       const { loaded, total } = (e as CustomEvent<{ loaded: number; total: number }>).detail;
       hud.setProgress(Math.min(100, (loaded / Math.max(1, total)) * 100), `Cargando dinosaurios… ${loaded} de ${total}`);

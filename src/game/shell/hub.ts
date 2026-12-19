@@ -44,6 +44,11 @@ export async function setupHub(
   opts: { goWorld: (key: string | null) => void; onProgress: (percent: number, text: string) => void }
 ): Promise<void> {
   const { scene } = ctx;
+  if (!(window as unknown as { __stereo?: boolean }).__stereo) {
+    const { setupHubHtml } = await import("./hubHtml");
+    await setupHubHtml(ctx, { ...opts, openQuality: () => openQuality(ctx) });
+    return;
+  }
   scene.clearColor.set(0.06, 0.165, 0.125, 1);
   scene.fogMode = 0;
 

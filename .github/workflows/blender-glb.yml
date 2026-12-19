@@ -1,0 +1,61 @@
+name: Mundos Blender (GLB)
+
+# Regenera los GLB de los 5 mundos cuando cambian los scripts de Blender, los datos extraídos del juego
+# o las texturas que usan. Al terminar, sube los GLB a public/models/blender/ en la misma rama.
+on:
+  push:
+    paths:
+      - "scripts/blender/**"
+      - "blender/**"
+      - "public/img/*_c.jpg"
+      - "public/img/*_sky.jpg"
+      - "public/img/*_bark.jpg"
+      - ".github/workflows/blender-glb.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  glb:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        mundo: [atacamatitan, arackar, patagonia, stegouros, aysen]
+        calidad: [baja, media, alta]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Instalar Blender como módulo de Python (bpy 5.3.1, el mismo con que se probó)
+        run: pip install bpy==5.3.1 opencv-python-headless
+      - name: Exportar ${{ matrix.mundo }} (${{ matrix.calidad }})
+        run: python scripts/blender/world1_escena.py --mundo ${{ matrix.mundo }} --calidad ${{ matrix.calidad }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: glb-${{ matrix.mundo }}-${{ matrix.calidad }}
+          path: build/blender/*_escena_${{ matrix.calidad }}.glb
+          retention-days: 14
+
+  publicar:
+    needs: glb
+    runs-on: ubuntu-latest
+    if: github.ref_type == 'branch'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: descargas
+          pattern: glb-*
+      - name: Copiar GLB a public/models/blender y confirmar
+        run: |
+          mkdir -p public/models/blender
+          find descargas -name '*_escena_*.glb' -exec cp {} public/models/blender/ \;
+          git config user.name "github-actions"
+          git config user.email "actions@users.noreply.github.com"
+          git add public/models/blender
+          git diff --cached --quiet || git commit -m "GLB de los mundos regenerados por Actions [skip ci]"
+          git push
