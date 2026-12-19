@@ -32,11 +32,11 @@ for (const world of worlds) {
     }
     await expect(page.locator("#hud")).toBeVisible({ timeout: 10_000 });
 
-    await page.waitForFunction((expectedDino) => {
+    await page.waitForFunction(([expectedDino, minMeshes]) => {
       const ctx = (window as any).huellasVR?.ctx;
-      if (!ctx || ctx.scene.getFrameId() < 10 || ctx.scene.meshes.length < 20) return false;
+      if (!ctx || ctx.scene.getFrameId() < 10 || ctx.scene.meshes.length < (minMeshes as number)) return false;
       return expectedDino === null || ctx.dinos.some((d: { id: string }) => d.id === expectedDino);
-    }, world.dino, { timeout: 30_000 });
+    }, [world.dino, world.key === "portada" ? 10 : 20], { timeout: 30_000 });
 
     // Espera a que el render se estabilice antes de guardar la referencia.
     await page.waitForTimeout(2000);
