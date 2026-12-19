@@ -52,3 +52,4 @@ Entra a cualquier mundo y usa el botón «Medir rendimiento». La herramienta de
 - Diseño UX: `docs/03-diseno-interfaz-experiencia.md`
 - Arquitectura: `docs/04-arquitectura-tecnica-babylon-webgl2.md`
 - Construcción de mundos: `docs/05-construccion-cinco-mundos.md`
+- Reconstrucción visual con Blender: `docs/06-plan-reconstruccion-visual-blender.md`
