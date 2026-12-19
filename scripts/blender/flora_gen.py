@@ -1,0 +1,338 @@
+"""Generadores de vegetación y rocas para los mundos (Blender, geometría real).
+
+Todos los modelos se construyen con altura ~1 en unidades de Blender (Z arriba), igual que los GLB que usa el juego
+(~1 m de alto, escalados por instancia), para que las escalas de las instancias del juego sirvan sin cambios.
+Cada generador devuelve un Mesh con UV y color de vértice (COLOR_0) para variar el tono.
+"""
+import math
+import random
+
+import bpy
+import bmesh
+from mathutils import Vector, noise
+
+# ---------------------------------------------------------------- utilidades
+
+
+def _frames(pts):
+    """Marcos (tangente, normal, binormal) por transporte paralelo a lo largo de la polilínea."""
+    tans = []
+    for i, p in enumerate(pts):
+        a = pts[max(i - 1, 0)]
+        b = pts[min(i + 1, len(pts) - 1)]
+        t = (b - a).normalized()
+        tans.append(t)
+    ref = Vector((1, 0, 0)) if abs(tans[0].x) < 0.9 else Vector((0, 1, 0))
+    n = tans[0].cross(ref).normalized()
+    out = []
+    for t in tans:
+        n = (n - t * n.dot(t)).normalized()
+        out.append((t, n, t.cross(n).normalized()))
+    return out
+
+
+def tubo(bm, pts, radios, lados, color, v_rep=1.0, uv=None, tapa=True):
+    """Tubo ahusado. Devuelve la lista de anillos de vértices."""
+    fr = _frames(pts)
+    anillos = []
+    for p, (t, n, b), r in zip(pts, fr, radios):
+        ring = []
+        for k in range(lados):
+            a = 2 * math.pi * k / lados
+            ring.append(bm.verts.new(p + (n * math.cos(a) + b * math.sin(a)) * r))
+        anillos.append(ring)
+    lc = bm.loops.layers.color.active or bm.loops.layers.color.new("Color")
+    luv = bm.loops.layers.uv.active or bm.loops.layers.uv.new("UVMap")
+    L = len(pts)
+    for i in range(L - 1):
+        for k in range(lados):
+            k2 = (k + 1) % lados
+            try:
+                f = bm.faces.new((anillos[i][k], anillos[i][k2], anillos[i + 1][k2], anillos[i + 1][k]))
+            except ValueError:
+                continue
+            f.smooth = True
+            f.material_index = 0
+            for lp, (uu, vv) in zip(f.loops, ((k, i), (k + 1, i), (k + 1, i + 1), (k, i + 1))):
+                lp[luv].uv = (uu / lados, vv / (L - 1) * v_rep)
+                lp[lc] = color
+    if tapa:
+        try:
+            bm.faces.new(anillos[-1])
+        except ValueError:
+            pass
+    return anillos
+
+
+def hoja(bm, base, dir_, lado, largo, ancho, color, curva=0.25, luv=None, lc=None):
+    """Hoja/aguja: rombo alargado de 2 triángulos x2 con ligera curva; `lado` define el ancho."""
+    tip = base + dir_ * largo + Vector((0, 0, -curva * largo))
+    mid = base + dir_ * (largo * 0.45) + Vector((0, 0, curva * largo * 0.25))
+    a = mid + lado * ancho
+    b = mid - lado * ancho
+    v = [bm.verts.new(x) for x in (base, a, tip, b)]
+    f = bm.faces.new(v)
+    for ff in (f,):
+        ff.material_index = 1
+        for lp, uv in zip(ff.loops, ((0.5, 0), (1, 0.4), (0.5, 1), (0, 0.4))):
+            if luv:
+                lp[luv].uv = uv
+            if lc:
+                lp[lc] = color
+    return f
+
+
+def _a_mesh(bm, nombre):
+    bm.normal_update()
+    me = bpy.data.meshes.new(nombre)
+    bm.to_mesh(me)
+    bm.free()
+    return me
+
+
+def _capas(bm):
+    lc = bm.loops.layers.color.new("Color")
+    luv = bm.loops.layers.uv.new("UVMap")
+    return luv, lc
+
+
+def _tono(rng, base, var):
+    k = 1 + rng.uniform(-var, var)
+    return (min(base[0] * k, 1), min(base[1] * k, 1), min(base[2] * k, 1), 1.0)
+
+
+# ---------------------------------------------------------------- árbol tipo araucaria (adulto y joven)
+
+CORTEZA = (0.62, 0.52, 0.38)
+AGUJA = (0.17, 0.27, 0.05)
+PUNTA = (0.36, 0.45, 0.10)   # brote nuevo, más claro
+
+
+def araucaria(seed=1, joven=False):
+    """Tronco recto y delgado con pisos de ramas (verticilos) en la parte alta; las ramas suben en la punta y llevan
+    penachos de hojas rígidas. Adulto: copa en sombrilla. Joven: copa cónica completa desde abajo."""
+    rng = random.Random(seed)
+    bm = bmesh.new()
+    luv, lc = _capas(bm)
+    # tronco
+    n = 26
+    pts, rad = [], []
+    for i in range(n):
+        t = i / (n - 1)
+        x = (noise.noise(Vector((t * 2.1, seed, 0))) * 0.012)
+        y = (noise.noise(Vector((t * 2.1, 0, seed))) * 0.012)
+        pts.append(Vector((x, y, t * 0.985)))
+        flare = 0.012 * max(0, 1 - t * 10) ** 2
+        rad.append((0.016 if not joven else 0.022) * (1 - t) ** 0.8 + 0.0025 + flare)
+    tubo(bm, pts, rad, 10, _tono(rng, (*CORTEZA, 1), 0.12), v_rep=7)
+    # pisos de ramas
+    t0, t1 = (0.16, 0.96) if joven else (0.50, 0.985)
+    pisos = 9 if joven else 13
+    for w in range(pisos):
+        t = t0 + (t1 - t0) * w / (pisos - 1)
+        base_z = t * 0.985
+        # largo: adulto = sombrilla (más largas abajo y a media copa), joven = cono
+        if joven:
+            largo = 0.26 * (1 - (t - t0) / (t1 - t0)) ** 0.9 + 0.035
+        else:
+            largo = 0.20 * (1 - ((t - t0) / (t1 - t0)) ** 1.6) + 0.045
+        nramas = rng.randint(6, 8)
+        off = rng.uniform(0, 2 * math.pi)
+        for k in range(nramas):
+            az = off + 2 * math.pi * k / nramas + rng.uniform(-0.2, 0.2)
+            d = Vector((math.cos(az), math.sin(az), 0))
+            L = largo * rng.uniform(0.8, 1.15)
+            ang0 = math.radians(rng.uniform(-12, 8) if not joven else rng.uniform(15, 40))
+            segs = 7
+            rp, rr = [], []
+            p = Vector((0, 0, base_z))
+            p += d * 0.004
+            for s in range(segs):
+                u = s / (segs - 1)
+                # sube al final (cola de rama curvada hacia arriba, típica de araucaria)
+                ang = ang0 + math.radians(-6 * u + 70 * u ** 3)
+                rp.append(p.copy())
+                rr.append(0.0045 * (1 - u) + 0.0012)
+                p = p + (d * math.cos(ang) + Vector((0, 0, math.sin(ang)))) * (L / (segs - 1))
+            tubo(bm, rp, rr, 5, _tono(rng, (0.42, 0.36, 0.25, 1), 0.1), tapa=False)
+            # penachos de hojas en el 75% externo
+            hojas = 30 if not joven else 22
+            for j in range(hojas):
+                u = 0.22 + 0.78 * j / (hojas - 1)
+                idx = min(int(u * (segs - 1)), segs - 2)
+                f = u * (segs - 1) - idx
+                pos = rp[idx].lerp(rp[idx + 1], f)
+                tg = (rp[idx + 1] - rp[idx]).normalized()
+                for q in range(7):
+                    ang = 2 * math.pi * q / 7 + j * 0.7
+                    perp = tg.cross(Vector((0, 0, 1))).normalized()
+                    up = perp.cross(tg).normalized()
+                    dd = (tg * 0.55 + (perp * math.cos(ang) + up * math.sin(ang)) * 0.8).normalized()
+                    lado = dd.cross(tg).normalized() if dd.cross(tg).length > 1e-4 else perp
+                    hoja(bm, pos, dd, lado, rng.uniform(0.026, 0.042) * (1.15 if not joven else 1.0), 0.0048,
+                         _tono(rng, tuple(a + (b - a) * u * 0.9 for a, b in zip(AGUJA, PUNTA)) + (1,), 0.35), curva=0.1, luv=luv, lc=lc)
+    # copa: penacho terminal
+    top = Vector((pts[-1].x, pts[-1].y, 0.975))
+    for q in range(9):
+        a = 2 * math.pi * q / 9
+        dd = Vector((math.cos(a) * 0.45, math.sin(a) * 0.45, 1)).normalized()
+        lado = dd.cross(Vector((0, 0, 1))).normalized()
+        hoja(bm, top, dd, lado, 0.04, 0.005, _tono(rng, (*AGUJA, 1), 0.2), curva=0.05, luv=luv, lc=lc)
+    return _a_mesh(bm, "araucaria_joven" if joven else "araucaria_adulta")
+
+
+# ---------------------------------------------------------------- helecho arborescente / cícada
+
+VERDE_FRONDA = (0.10, 0.22, 0.04)
+
+
+def helecho(seed=1, frondas=15):
+    """Roseta de frondas arqueadas (raquis curvo con pares de folíolos que decrecen hacia la punta), sobre tronco corto."""
+    rng = random.Random(seed)
+    bm = bmesh.new()
+    luv, lc = _capas(bm)
+    pts = [Vector((0, 0, 0.0)), Vector((0.005, 0, 0.08)), Vector((0, 0.004, 0.16))]
+    tubo(bm, pts, [0.03, 0.022, 0.018], 8, _tono(rng, (0.30, 0.22, 0.12, 1), 0.1), v_rep=2)
+    for f in range(frondas):
+        az = 2 * math.pi * f / frondas + rng.uniform(-0.15, 0.15)
+        d = Vector((math.cos(az), math.sin(az), 0))
+        perp = Vector((-d.y, d.x, 0))
+        largo = rng.uniform(0.62, 0.82)
+        elev0 = math.radians(rng.uniform(35, 70))
+        segs = 12
+        p = Vector((0, 0, 0.15))
+        rp = []
+        ang = elev0
+        for s in range(segs):
+            rp.append(p.copy())
+            ang -= math.radians(rng.uniform(7, 10))      # arqueo hacia abajo
+            p = p + (d * math.cos(ang) + Vector((0, 0, math.sin(ang)))) * (largo / segs)
+        tubo(bm, rp, [0.006 * (1 - i / segs) + 0.0015 for i in range(segs)], 4, _tono(rng, (0.2, 0.28, 0.09, 1), 0.1), tapa=False)
+        pares = 17
+        for j in range(pares):
+            u = 0.10 + 0.9 * j / (pares - 1)
+            idx = min(int(u * (segs - 1)), segs - 2)
+            fr = u * (segs - 1) - idx
+            pos = rp[idx].lerp(rp[idx + 1], fr)
+            tg = (rp[idx + 1] - rp[idx]).normalized()
+            lado_v = tg.cross(perp).normalized()
+            for sgn in (-1, 1):
+                dd = (perp * sgn * 0.85 + tg * 0.5 - Vector((0, 0, 0.18))).normalized()
+                lf = 0.17 * (1 - u * 0.78) * rng.uniform(0.9, 1.1)
+                hoja(bm, pos, dd, tg, lf, 0.016 * (1 - u * 0.5), _tono(rng, (*VERDE_FRONDA, 1), 0.35), curva=0.22, luv=luv, lc=lc)
+        # punta
+        hoja(bm, rp[-1], tg, perp, 0.05, 0.01, _tono(rng, (*VERDE_FRONDA, 1), 0.2), curva=0.2, luv=luv, lc=lc)
+    return _a_mesh(bm, "helecho")
+
+
+# ---------------------------------------------------------------- arbusto seco
+
+def arbusto(seed=1):
+    """Mata baja y seca: tallos que se abren desde la base con hojillas pequeñas; tono mostaza/oliva seco."""
+    rng = random.Random(seed)
+    bm = bmesh.new()
+    luv, lc = _capas(bm)
+    base_c = (0.50, 0.40, 0.18)
+    for s in range(15):
+        az = 2 * math.pi * s / 15 + rng.uniform(-0.2, 0.2)
+        d = Vector((math.cos(az), math.sin(az), 0))
+        altura = rng.uniform(0.6, 1.0)
+        elev = math.radians(rng.uniform(40, 80))
+        segs = 6
+        p = Vector((0, 0, 0))
+        rp = []
+        ang = elev
+        for i in range(segs):
+            rp.append(p.copy())
+            ang -= math.radians(rng.uniform(4, 12))
+            p = p + (d * math.cos(ang) + Vector((0, 0, math.sin(ang)))) * (altura / segs)
+        tubo(bm, rp, [0.012 * (1 - i / segs) + 0.002 for i in range(segs)], 4, _tono(rng, (0.30, 0.22, 0.12, 1), 0.1), tapa=False)
+        for j in range(13):
+            u = 0.2 + 0.8 * j / 12
+            idx = min(int(u * (segs - 1)), segs - 2)
+            fr = u * (segs - 1) - idx
+            pos = rp[idx].lerp(rp[idx + 1], fr)
+            tg = (rp[idx + 1] - rp[idx]).normalized()
+            for q in range(3):
+                a = 2 * math.pi * q / 3 + j
+                perp = tg.cross(Vector((0, 0, 1))).normalized()
+                dd = (tg * 0.4 + perp * math.cos(a) + Vector((0, 0, math.sin(a) * 0.5))).normalized()
+                hoja(bm, pos, dd, tg, rng.uniform(0.07, 0.11), 0.011, _tono(rng, (*base_c, 1), 0.3), curva=0.2, luv=luv, lc=lc)
+    return _a_mesh(bm, "arbusto")
+
+
+# ---------------------------------------------------------------- rocas
+
+ROCA_BASE = (0.55, 0.28, 0.17)    # rockColor #b8704c en lineal aproximado
+
+
+def roca(seed=1, subdiv=4, aplanada=0.75, rugosidad=0.18, estratos=True):
+    """Roca de arenisca roja: icosfera desplazada por ruido a dos escalas, base plana y bandas (estratos) horizontales."""
+    rng = random.Random(seed)
+    bm = bmesh.new()
+    bmesh.ops.create_icosphere(bm, subdivisions=subdiv, radius=0.5)
+    luv, lc = _capas(bm)
+    off = Vector((rng.uniform(0, 50), rng.uniform(0, 50), rng.uniform(0, 50)))
+    sx, sy = rng.uniform(0.85, 1.3), rng.uniform(0.85, 1.3)
+    for v in bm.verts:
+        p = v.co.copy()
+        n1 = noise.noise(p * 2.2 + off)
+        n2 = noise.noise(p * 7.0 + off) * 0.35
+        # caras angulosas: cuantiza un poco el ruido
+        d = 1 + (n1 + n2) * rugosidad * 2 + round(n1 * 3) / 3 * rugosidad * 0.6
+        v.co = Vector((p.x * sx * d, p.y * sy * d, p.z * aplanada * d))
+    mz = min(v.co.z for v in bm.verts)
+    for v in bm.verts:
+        v.co.z = max(v.co.z, mz * 0.55) - mz * 0.55   # base plana apoyada en z=0
+    zmax = max(v.co.z for v in bm.verts) or 1
+    for f in bm.faces:
+        f.smooth = False
+        for lp in f.loops:
+            z = lp.vert.co.z / zmax
+            banda = 0.88 + 0.12 * math.sin(z * 24 + noise.noise(lp.vert.co * 3) * 3) if estratos else 1
+            alt = 0.75 + 0.35 * z
+            k = banda * alt * (1 + rng.uniform(-0.04, 0.04))
+            lp[lc] = (ROCA_BASE[0] * k, ROCA_BASE[1] * k, ROCA_BASE[2] * k, 1)
+            lp[luv].uv = (lp.vert.co.x * 2, lp.vert.co.y * 2)
+    # normaliza a ~1 de alto como los GLB del juego
+    h = max(v.co.z for v in bm.verts)
+    for v in bm.verts:
+        v.co *= 1.0 / h
+    return _a_mesh(bm, "roca")
+
+
+# ---------------------------------------------------------------- cerro / farallón (formaciones grandes)
+
+def cerro(seed=1):
+    """Afloramiento escalonado de arenisca: lados casi verticales con terrazas y vetas horizontales. Altura normalizada a 1."""
+    rng = random.Random(seed)
+    bm = bmesh.new()
+    bmesh.ops.create_icosphere(bm, subdivisions=5, radius=0.5)
+    luv, lc = _capas(bm)
+    off = Vector((rng.uniform(0, 50), rng.uniform(0, 50), rng.uniform(0, 50)))
+    for v in bm.verts:
+        p = v.co.copy()
+        z = (p.z + 0.5)            # 0..1
+        zq = round(z * 6) / 6      # terrazas
+        zt = z * 0.45 + zq * 0.55
+        r = Vector((p.x, p.y, 0)).length
+        # lados más verticales: ensancha la parte media, redondea la cima
+        ancho = 1.0 + 0.12 * math.sin(min(z, 1) * math.pi) ** 0.7
+        n1 = noise.noise(Vector((p.x * 3.2, p.y * 3.2, z * 4)) + off) * 0.22
+        n2 = noise.noise(Vector((p.x * 9, p.y * 9, z * 12)) + off) * 0.07
+        v.co = Vector((p.x * ancho * (1 + n1 + n2), p.y * ancho * (1 + n1 + n2), zt * 1.0))
+    zmin = min(v.co.z for v in bm.verts)
+    for v in bm.verts:
+        v.co.z = max(v.co.z - zmin, 0)
+    h = max(v.co.z for v in bm.verts)
+    for v in bm.verts:
+        v.co.z /= h
+    for f in bm.faces:
+        f.smooth = True
+        for lp in f.loops:
+            z = lp.vert.co.z
+            banda = 0.82 + 0.18 * math.sin(z * 38 + noise.noise(lp.vert.co * 2.5) * 4)
+            k = banda * (0.7 + 0.4 * z)
+            lp[lc] = (ROCA_BASE[0] * k * 1.05, ROCA_BASE[1] * k * 0.95, ROCA_BASE[2] * k * 0.9, 1)
+            lp[luv].uv = (lp.vert.co.x * 3, lp.vert.co.y * 3)
+    return _a_mesh(bm, "cerro")

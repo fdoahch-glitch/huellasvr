@@ -1,0 +1,396 @@
+"""Mundo 1 (Tolar) completo en Blender: terreno + cielo + cauces + vegetación + rocas, fiel al juego.
+
+Posiciones, escalas y cantidades salen de blender/world1/flora_instancias.json (extraídas del juego en ejecución);
+las formas (árboles, helechos, arbustos, rocas) se modelan en flora_gen.py con más detalle que los GLB originales.
+
+Uso: python scripts/blender/world1_escena.py [--render] [--samples N]
+"""
+import argparse
+import json
+import math
+import re
+import sys
+from pathlib import Path
+
+import bpy
+from mathutils import Vector
+
+sys.path.insert(0, str(Path(__file__).parent))
+import flora_gen as fg  # noqa: E402
+import world1_terreno as wt  # noqa: E402
+
+RAIZ = wt.RAIZ
+SALIDA = wt.SALIDA
+
+
+# ---------------------------------------------------------------- materiales
+
+def mat_veg(nombre, textura=None, rugosidad=0.85, escala_tex=1.0):
+    m = bpy.data.materials.new(nombre)
+    m.use_nodes = True
+    nt = m.node_tree
+    bs = nt.nodes["Principled BSDF"]
+    bs.inputs["Roughness"].default_value = rugosidad
+    col = nt.nodes.new("ShaderNodeVertexColor")
+    col.layer_name = "Color"
+    if textura:
+        t = nt.nodes.new("ShaderNodeTexImage")
+        t.image = bpy.data.images.load(str(RAIZ / textura))
+        mix = nt.nodes.new("ShaderNodeMix")
+        mix.data_type = "RGBA"
+        mix.blend_type = "MULTIPLY"
+        mix.inputs["Factor"].default_value = 1.0
+        nt.links.new(col.outputs["Color"], mix.inputs["A"])
+        nt.links.new(t.outputs["Color"], mix.inputs["B"])
+        nt.links.new(mix.outputs["Result"], bs.inputs["Base Color"])
+    else:
+        nt.links.new(col.outputs["Color"], bs.inputs["Base Color"])
+    return m
+
+
+def mat_roca():
+    m = mat_veg("roca_roja", None, 0.95)
+    nt = m.node_tree
+    ruido = nt.nodes.new("ShaderNodeTexNoise")
+    ruido.inputs["Scale"].default_value = 18
+    ruido.inputs["Detail"].default_value = 8
+    bump = nt.nodes.new("ShaderNodeBump")
+    bump.inputs["Strength"].default_value = 0.35
+    nt.links.new(ruido.outputs["Fac"], bump.inputs["Height"])
+    nt.links.new(bump.outputs["Normal"], nt.nodes["Principled BSDF"].inputs["Normal"])
+    return m
+
+
+# ---------------------------------------------------------------- prototipos
+
+def montanas():
+    """Malla de montañas del juego (misma silueta y colores de vértice), subdividida y con relieve fino extra."""
+    d = json.loads((RAIZ / "blender/world1/montanas.json").read_text())
+    pos, idx, col = d["pos"], d["idx"], d["col"]
+    verts = [(pos[i], -pos[i + 2], pos[i + 1]) for i in range(0, len(pos), 3)]
+    caras = [(idx[i], idx[i + 2], idx[i + 1]) for i in range(0, len(idx), 3)]
+    me = bpy.data.meshes.new("montanas")
+    me.from_pydata(verts, [], caras)
+    for p in me.polygons:
+        p.use_smooth = True
+    if col:
+        ca = me.color_attributes.new("Color", "FLOAT_COLOR", "POINT")
+        for i in range(len(verts)):
+            ca.data[i].color = (col[i * 4], col[i * 4 + 1], col[i * 4 + 2], 1) if len(col) >= len(verts) * 4 else (0.55, 0.3, 0.2, 1)
+    m = bpy.data.materials.new("montanas")
+    m.use_nodes = True
+    nt = m.node_tree
+    bs = nt.nodes["Principled BSDF"]
+    cv = nt.nodes.new("ShaderNodeVertexColor")
+    cv.layer_name = "Color"
+    nt.links.new(cv.outputs["Color"], bs.inputs["Base Color"])
+    bs.inputs["Roughness"].default_value = 0.95
+    ruido = nt.nodes.new("ShaderNodeTexNoise")
+    ruido.inputs["Scale"].default_value = 0.35
+    ruido.inputs["Detail"].default_value = 12
+    bump = nt.nodes.new("ShaderNodeBump")
+    bump.inputs["Strength"].default_value = 0.6
+    bump.inputs["Distance"].default_value = 3
+    nt.links.new(ruido.outputs["Fac"], bump.inputs["Height"])
+    nt.links.new(bump.outputs["Normal"], bs.inputs["Normal"])
+    me.materials.append(m)
+    o = bpy.data.objects.new("montanas", me)
+    bpy.context.collection.objects.link(o)
+    return o
+
+
+def rellenar(h, n, size, cfg, datos_n, rng_seed=7):
+    """Añade plantas hasta las cantidades de config (forestN) cuando el juego, por calidad, coloca menos.
+    Se agrupan alrededor de lo existente y se evitan cauces y barras."""
+    import random
+    rng = random.Random(rng_seed)
+    fn = cfg["forestN"]
+    meta = {"araucaria_adulta": fn["adult"], "araucaria_joven": fn["young"], "helecho": fn["fern"], "arbusto": fn["shrub"]}
+    extra = {g: max(0, meta[g] - datos_n.get(g, 0)) for g in meta}
+    rios = cfg["rivers"]
+    barras = cfg["bars"]
+
+    def libre(x, z):
+        for r in rios:
+            for (a, b), (c, d) in zip(r["pts"][:-1], r["pts"][1:]):
+                if math.hypot(x - (a + c) / 2, z - (b + d) / 2) < r["w"] * 0.5 + 4:
+                    return False
+        for b in barras:
+            if abs(x - b["x"]) < b["rx"] + 2 and abs(z - b["z"]) < b["rz"] + 2:
+                return False
+        return abs(x) < 130 and abs(z) < 130
+    return extra, libre, rng
+
+
+def crear_prototipos():
+    cor = mat_veg("corteza", "public/img/atacamatitan_bark.jpg", 0.9)
+    hoj = mat_veg("hojas", None, 0.6)
+    nt = hoj.node_tree
+    tr = nt.nodes.new("ShaderNodeBsdfTranslucent")
+    mixs = nt.nodes.new("ShaderNodeMixShader")
+    mixs.inputs["Fac"].default_value = 0.35
+    out = nt.nodes["Material Output"]
+    col_src = [l.from_socket for l in nt.links if l.to_socket.name == "Base Color"][0]
+    nt.links.new(col_src, tr.inputs["Color"])
+    nt.links.new(nt.nodes["Principled BSDF"].outputs["BSDF"], mixs.inputs[1])
+    nt.links.new(tr.outputs["BSDF"], mixs.inputs[2])
+    nt.links.new(mixs.outputs["Shader"], out.inputs["Surface"])
+    roc = mat_roca()
+    P = {}
+
+    def reg(nombre, mesh, mats):
+        for m in mats:
+            mesh.materials.append(m)
+        P[nombre] = mesh
+
+    P["araucaria_adulta"] = [fg.araucaria(s, False) for s in (11, 12, 13)]
+    P["araucaria_joven"] = [fg.araucaria(s, True) for s in (21, 22, 23)]
+    P["helecho"] = [fg.helecho(s) for s in (31, 32, 33)]
+    P["arbusto"] = [fg.arbusto(s) for s in (41, 42, 43, 44)]
+    for k in ("araucaria_adulta", "araucaria_joven", "helecho", "arbusto"):
+        for me in P[k]:
+            me.materials.append(cor)
+            me.materials.append(hoj)
+    P["roca"] = [fg.roca(s) for s in range(51, 57)]
+    P["roca_alta"] = [fg.roca(s, aplanada=1.0, rugosidad=0.22) for s in range(61, 64)]
+    P["cerro"] = [fg.cerro(s) for s in (81, 82)]
+    P["guijarro"] = [fg.roca(s, subdiv=2, rugosidad=0.14, estratos=False) for s in range(71, 75)]
+    for k in ("roca", "roca_alta", "guijarro", "cerro"):
+        for me in P[k]:
+            me.materials.append(roc)
+    return P
+
+
+# ---------------------------------------------------------------- instancias
+
+def clasificar(clave):
+    k = clave.split("#")[0]
+    if re.search(r"lod_.*glb_1_0_0$", k) or re.search(r"env\d+_\d+_\d+l$", k):
+        return None   # segundas mallas de LOD: mismas posiciones, no se duplican
+    if k.startswith("shrub"):
+        return "arbusto"
+    if "araucaria_a" in k:
+        return "araucaria_adulta"
+    if "araucaria_j" in k:
+        return "araucaria_joven"
+    if "fern" in k:
+        return "helecho"
+    m = re.match(r"(?:inst:)?env(\d+)_", k)
+    if m:
+        e = int(m.group(1))
+        if e in (3, 8):
+            return "guijarro"
+        if e in (0, 1):
+            return "cerro"
+        if e in (5, 9):
+            return "roca_alta"
+        return "roca"
+    return None
+
+
+def colocar(P, datos):
+    col = bpy.data.collections.new("flora_tolar")
+    bpy.context.scene.collection.children.link(col)
+    n = {}
+    vistos = set()
+    for clave, v in datos.items():
+        grupo = clasificar(clave)
+        if not grupo:
+            continue
+        for i, (x, y, z, sx, sy, sz, ry) in enumerate(v["inst"]):
+            if sx < 0.05 or sy < 0.05:
+                continue
+            llave = (grupo, round(x, 1), round(z, 1))
+            if llave in vistos:
+                continue
+            vistos.add(llave)
+            variantes = P[grupo]
+            me = variantes[(i * 7 + int(abs(x * 13 + z * 7))) % len(variantes)]
+            o = bpy.data.objects.new(f"{grupo}_{n.get(grupo, 0)}", me)
+            o.location = (x, -z, y)
+            o.rotation_euler = (0, 0, -ry + (i * 2.399))
+            o.scale = (sx, sx, sy) if grupo.startswith("roca") or grupo == "guijarro" else (sx, sx, sy)
+            col.objects.link(o)
+            n[grupo] = n.get(grupo, 0) + 1
+    return n
+
+
+def colocar_extra(P, h, n, size, cfg, cuentas):
+    extra, libre, rng = rellenar(h, n, size, cfg, cuentas)
+    col = bpy.data.collections.get("flora_tolar")
+    base = {"araucaria_adulta": (17, 26), "araucaria_joven": (7, 12), "helecho": (1.3, 2.6), "arbusto": (0.5, 1.1)}
+    centros = {g: [] for g in extra}
+    for o in col.objects:
+        for g in extra:
+            if o.name.startswith(g + "_"):
+                centros[g].append((o.location.x, -o.location.y))
+    sembrados = {}
+    for g, cant in extra.items():
+        k = 0
+        intentos = 0
+        while k < cant and intentos < cant * 40:
+            intentos += 1
+            if centros[g] and rng.random() < 0.65:
+                cx, cz = rng.choice(centros[g])
+                x, z = cx + rng.gauss(0, 14), cz + rng.gauss(0, 14)
+            else:
+                x, z = rng.uniform(-125, 125), rng.uniform(-125, 125)
+            if not libre(x, z):
+                continue
+            # evita pendientes fuertes
+            if abs(ground_y(h, n, size, x + 1.5, z) - ground_y(h, n, size, x - 1.5, z)) > 1.4:
+                continue
+            s_ = rng.uniform(*base[g])
+            me = P[g][rng.randrange(len(P[g]))]
+            o = bpy.data.objects.new(f"{g}_x{k}", me)
+            o.location = (x, -z, ground_y(h, n, size, x, z))
+            o.rotation_euler = (rng.uniform(-0.03, 0.03), rng.uniform(-0.03, 0.03), rng.uniform(0, 6.283))
+            o.scale = (s_, s_, s_ * rng.uniform(0.9, 1.15))
+            col.objects.link(o)
+            k += 1
+        sembrados[g] = k
+    return sembrados
+
+
+# ---------------------------------------------------------------- agua, bancos y cielo
+
+def ground_y(h, n, size, x, zb):
+    """Altura del terreno en (x, z de Babylon) por interpolación bilineal de la rejilla."""
+    u = (x + size / 2) / size * (n - 1)
+    v = (zb + size / 2) / size * (n - 1)
+    i = max(0, min(n - 2, int(u)))
+    j = max(0, min(n - 2, int(v)))
+    fu, fv = u - i, v - j
+    a = h[j * n + i] * (1 - fu) + h[j * n + i + 1] * fu
+    b = h[(j + 1) * n + i] * (1 - fu) + h[(j + 1) * n + i + 1] * fu
+    return a * (1 - fv) + b * fv
+
+
+def cauces(h, n, size, cfg):
+    mat = bpy.data.materials.new("agua_tolar")
+    mat.use_nodes = True
+    b = mat.node_tree.nodes["Principled BSDF"]
+    b.inputs["Base Color"].default_value = (0.31, 0.29, 0.25, 1)    # waterPal.center #706c62 (lineal aprox.)
+    b.inputs["Roughness"].default_value = 0.08
+    b.inputs["Alpha"].default_value = 0.82
+    mat.blend_method = "BLEND" if hasattr(mat, "blend_method") else None
+    for r_i, r in enumerate(cfg["rivers"]):
+        pts = r["pts"]
+        w = r["w"] * 0.5
+        me = bpy.data.meshes.new(f"cauce_{r_i}")
+        verts, caras = [], []
+        for i, (x, z) in enumerate(pts):
+            a = pts[max(i - 1, 0)]
+            c = pts[min(i + 1, len(pts) - 1)]
+            tx, tz = c[0] - a[0], c[1] - a[1]
+            L = math.hypot(tx, tz) or 1
+            nx, nz = -tz / L, tx / L
+            for s in (-1, 1):
+                px, pz = x + nx * w * s, z + nz * w * s
+                verts.append((px, -pz, ground_y(h, n, size, px, pz) + 0.03))
+        for i in range(len(pts) - 1):
+            caras.append((2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2))
+        me.from_pydata(verts, [], caras)
+        me.materials.append(mat)
+        o = bpy.data.objects.new(f"cauce_{r_i}", me)
+        bpy.context.collection.objects.link(o)
+        for p in me.polygons:
+            p.use_smooth = True
+
+
+def barras(h, n, size, cfg):
+    mat = bpy.data.materials.new("barra_arena")
+    mat.use_nodes = True
+    mat.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (0.48, 0.34, 0.22, 1)   # barColor #b89a7c
+    mat.node_tree.nodes["Principled BSDF"].inputs["Roughness"].default_value = 0.95
+    for i, b in enumerate(cfg["bars"]):
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=24, ring_count=10, radius=1,
+                                             location=(b["x"], -b["z"], ground_y(h, n, size, b["x"], b["z"]) + 0.01))
+        o = bpy.context.active_object
+        o.name = f"barra_{i}"
+        o.scale = (b["rx"], b["rz"], 0.08)
+        o.rotation_euler = (0, 0, -b["rot"])
+        o.data.materials.append(mat)
+
+
+def cielo(rot_deg=23):
+    w = bpy.data.worlds.new("cielo_tolar")
+    w.use_nodes = True
+    nt = w.node_tree
+    bg = nt.nodes["Background"]
+    env = nt.nodes.new("ShaderNodeTexEnvironment")
+    env.image = bpy.data.images.load(str(RAIZ / "public/img/atacamatitan_sky.jpg"))
+    coord = nt.nodes.new("ShaderNodeTexCoord")
+    mp = nt.nodes.new("ShaderNodeMapping")
+    mp.inputs["Rotation"].default_value = (0, 0, math.radians(rot_deg + 90))
+    nt.links.new(coord.outputs["Generated"], mp.inputs["Vector"])
+    nt.links.new(mp.outputs["Vector"], env.inputs["Vector"])
+    nt.links.new(env.outputs["Color"], bg.inputs["Color"])
+    bg.inputs["Strength"].default_value = 1.0
+    bpy.context.scene.world = w
+
+
+# ---------------------------------------------------------------- cámaras y render
+
+def camara(nombre, loc, mira, fov_v=80):
+    c = bpy.data.cameras.new(nombre)
+    c.sensor_fit = "VERTICAL"
+    c.angle_y = math.radians(fov_v)
+    o = bpy.data.objects.new(nombre, c)
+    bpy.context.collection.objects.link(o)
+    o.location = loc
+    d = Vector(mira) - Vector(loc)
+    o.rotation_euler = d.to_track_quat("-Z", "Y").to_euler()
+    return o
+
+
+def render(cam, ruta, muestras):
+    sc = bpy.context.scene
+    sc.camera = cam
+    sc.render.engine = "CYCLES"
+    sc.cycles.device = "CPU"
+    sc.cycles.samples = muestras
+    sc.cycles.use_denoising = True
+    sc.view_settings.view_transform = "Standard"
+    sc.render.resolution_x, sc.render.resolution_y = 960, 540
+    sc.render.filepath = str(ruta)
+    bpy.ops.render.render(write_still=True)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--render", action="store_true")
+    ap.add_argument("--samples", type=int, default=48)
+    ap.add_argument("--subdiv", type=int, default=1)
+    a = ap.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:])
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    cfg = json.loads((RAIZ / "src/data/worlds.generated.json").read_text())["PUB"]["atacamatitan"]
+    n, size, h = wt.cargar_alturas()
+    obj = wt.construir_terreno(n, size, h, a.subdiv)
+    wt.material_terreno(obj)
+    # sol
+    wt.luz_y_cielo()
+    cielo()
+    cauces(h, n, size, cfg)
+    barras(h, n, size, cfg)
+    datos = json.loads((RAIZ / "blender/world1/flora_instancias.json").read_text())
+    P = crear_prototipos()
+    cuentas = colocar(P, datos)
+    sembrados = colocar_extra(P, h, n, size, cfg, cuentas)
+    print("[world1] relleno hasta config forestN:", sembrados)
+    montanas()
+    print("[world1] instancias:", cuentas, "| triángulos prototipo medio:",
+          {k: sum(len(m.polygons) for m in v) // len(v) for k, v in P.items()})
+    cam_juego = camara("cam_juego", (0, 0, h[(n // 2) * n + n // 2] + 1.4), (0, 100, h[(n // 2) * n + n // 2] + 1.4))
+    cam_ancha = camara("cam_ancha", (0, -120, 55), (0, 0, 8), 60)
+    cam_arbol = camara("cam_arbol", (-60, -95, 3), (-45, -108, 12), 60)
+    SALIDA.mkdir(parents=True, exist_ok=True)
+    bpy.ops.wm.save_as_mainfile(filepath=str(SALIDA / "world1_escena.blend"))
+    if a.render:
+        render(cam_juego, SALIDA / "w1_cam_juego.png", a.samples)
+        render(cam_ancha, SALIDA / "w1_cam_ancha.png", a.samples)
+        render(cam_arbol, SALIDA / "w1_cam_arbol.png", a.samples)
+
+
+if __name__ == "__main__":
+    main()
