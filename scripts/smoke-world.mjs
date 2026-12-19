@@ -7,6 +7,9 @@ let bad = 0;
 const fail = (id, m) => { bad++; console.error(`[${id}] ${m}`); };
 for (const w of worlds) {
   const id = w.id ?? w.name ?? "?";
+  const declared = [...new Set(w.dinos ?? [])].sort();
+  const herd = [...new Set((w.herd?.members ?? []).map((m) => m.id))].sort();
+  if (JSON.stringify(declared) !== JSON.stringify(herd)) fail(id, `dinos declarados no coinciden con la manada: ${declared.join(",") || "ninguno"} vs ${herd.join(",") || "ninguno"}`);
   if (!w.fog || typeof w.fog.density !== "number" || !/^#/.test(w.fog.color)) fail(id, "fog inválida");
   if (w.terrain && !(w.terrain.height || w.terrain.hm || w.terrain.map || Object.keys(w.terrain).length)) fail(id, "terrain vacío");
   (w.rivers || []).forEach((r, i) => { if (!Array.isArray(r.pts) || r.pts.length < 2 || !(r.w > 0)) fail(id, `río ${i}`); });
