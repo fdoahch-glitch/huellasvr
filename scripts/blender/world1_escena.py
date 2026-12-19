@@ -369,6 +369,54 @@ def cielo(rot_deg=23):
     bpy.context.scene.world = w
 
 
+# ---------------------------------------------------------------- horneado del terreno (para el GLB)
+
+def _hornear(obj, tipo, nombre, res, ruta, no_color=False, **kw):
+    mat = obj.data.materials[0]
+    nt = mat.node_tree
+    img = bpy.data.images.new(nombre, res, res)
+    if no_color:
+        img.colorspace_settings.name = "Non-Color"
+    nodo = nt.nodes.new("ShaderNodeTexImage")
+    nodo.image = img
+    nt.nodes.active = nodo
+    for o in bpy.context.scene.objects:
+        o.select_set(False)
+    obj.select_set(True)
+    bpy.context.view_layer.objects.active = obj
+    sc = bpy.context.scene
+    sc.render.engine = "CYCLES"
+    sc.cycles.device = "CPU"
+    sc.cycles.samples = 4
+    bpy.ops.object.bake(type=tipo, margin=8, **kw)
+    nt.nodes.remove(nodo)
+    img.filepath_raw = str(ruta)
+    img.file_format = "JPEG"
+    img.save()
+    return ruta
+
+
+def hornear_terreno(obj, res):
+    """Hornea color (con detalle y tinte) y normales del terreno a texturas; devuelve un material simple exportable a glTF."""
+    albedo = _hornear(obj, "DIFFUSE", "terreno_albedo", res, SALIDA / f"terreno_albedo_{res}.jpg", pass_filter={"COLOR"})
+    normal = _hornear(obj, "NORMAL", "terreno_normal", res, SALIDA / f"terreno_normal_{res}.jpg", no_color=True)
+    m = bpy.data.materials.new("terreno_tolar_export")
+    m.use_nodes = True
+    nt = m.node_tree
+    bs = nt.nodes["Principled BSDF"]
+    bs.inputs["Roughness"].default_value = 0.95
+    t1 = nt.nodes.new("ShaderNodeTexImage")
+    t1.image = bpy.data.images.load(str(albedo))
+    nt.links.new(t1.outputs["Color"], bs.inputs["Base Color"])
+    t2 = nt.nodes.new("ShaderNodeTexImage")
+    t2.image = bpy.data.images.load(str(normal))
+    t2.image.colorspace_settings.name = "Non-Color"
+    nm = nt.nodes.new("ShaderNodeNormalMap")
+    nt.links.new(t2.outputs["Color"], nm.inputs["Color"])
+    nt.links.new(nm.outputs["Normal"], bs.inputs["Normal"])
+    return m
+
+
 # ---------------------------------------------------------------- cámaras y render
 
 def camara(nombre, loc, mira, fov_v=80):
@@ -399,6 +447,7 @@ def render(cam, ruta, muestras):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--render", action="store_true")
+    ap.add_argument("--sin-horneado", action="store_true")
     ap.add_argument("--samples", type=int, default=48)
     ap.add_argument("--subdiv", type=int, default=1)
     ap.add_argument("--calidad", default="alta", choices=["alta", "media", "baja"])
@@ -432,8 +481,12 @@ def main():
     cam_arbol = camara("cam_arbol", (-60, -95, 3), (-45, -108, 12), 60)
     SALIDA.mkdir(parents=True, exist_ok=True)
     bpy.ops.wm.save_as_mainfile(filepath=str(SALIDA / f"world1_escena_{a.calidad}.blend"))
+    mat_orig = obj.data.materials[0]
+    if not a.sin_horneado:
+        obj.data.materials[0] = hornear_terreno(obj, 4096 if a.calidad == "alta" else 2048)
     bpy.ops.export_scene.gltf(filepath=str(SALIDA / f"world1_escena_{a.calidad}.glb"), export_format="GLB", export_apply=True,
                               export_cameras=False, export_lights=False, export_yup=True)
+    obj.data.materials[0] = mat_orig
     tris = sum(len(o.data.polygons) for o in bpy.data.objects if o.type == "MESH")
     print("[world1] objetos:", len(bpy.data.objects), "| polígonos totales (con instancias):", tris)
     if a.render:
