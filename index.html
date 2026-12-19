@@ -2,15 +2,42 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Huellas VR</title>
-  <style>
-    * { margin: 0; padding: 0; overflow: hidden; }
-    #renderCanvas { width: 100%; height: 100%; display: block; }
-  </style>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#1d120a">
+  <title>Huellas VR · Dinosaurios chilenos</title>
 </head>
 <body>
-  <canvas id="renderCanvas"></canvas>
-  <script type="module" src="/src/game/main.ts"></script>
+  <canvas id="renderCanvas" aria-label="Exploración de mundos prehistóricos"></canvas>
+
+  <section id="loader" role="status" aria-live="polite">
+    <img id="loaderLogo" src="./img/logo.png" alt="Huellas VR">
+    <div class="card">
+      <h1>HUELLAS</h1>
+      <p class="sub">Dinosaurios chilenos</p>
+      <div class="bar"><div id="barfill"></div></div>
+      <p id="loadtext">Preparando el mundo…</p>
+      <div id="startbtns" class="hidden">
+        <button id="btnExplore" class="primary">Explorar</button>
+        <button id="btnVisor">Usar con visor VR</button>
+      </div>
+      <p class="tiny">Una aventura por la prehistoria de Chile</p>
+    </div>
+  </section>
+
+  <section id="hud" class="hidden" aria-label="Controles del mundo">
+    <div class="title"></div>
+    <button id="btnVisor2" type="button">🥽 Visor VR</button>
+    <button id="btnReal" class="hidden" type="button"></button>
+    <div id="tools">
+      <button id="btnHora" type="button" aria-label="Cambiar hora">☀</button>
+      <button id="btnLluvia" type="button" aria-label="Lluvia">🌧</button>
+      <button id="btnSonido" type="button" aria-label="Sonido">♫</button>
+      <button id="btnCalidad" type="button" aria-label="Calidad gráfica">⚙</button>
+    </div>
+    <p class="hint"></p>
+  </section>
+
+  <div id="fadeBlk" aria-hidden="true"></div>
+  <script type="module" src="./src/game/main.ts"></script>
 </body>
 </html>
