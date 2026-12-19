@@ -65,7 +65,7 @@ def mat_roca():
 
 def montanas():
     """Malla de montañas del juego (misma silueta y colores de vértice), subdividida y con relieve fino extra."""
-    d = json.loads((RAIZ / "blender/world1/montanas.json").read_text())
+    d = json.loads((RAIZ / "blender" / wt.M["dir"] / "montanas.json").read_text())
     pos, idx, col = d["pos"], d["idx"], d["col"]
     verts = [(pos[i], -pos[i + 2], pos[i + 1]) for i in range(0, len(pos), 3)]
     caras = [(idx[i], idx[i + 2], idx[i + 1]) for i in range(0, len(idx), 3)]
@@ -135,7 +135,7 @@ def rellenar(h, n, size, cfg, datos_n, rng_seed=7):
     import random
     rng = random.Random(rng_seed)
     fn = cfg["forestN"]
-    meta = {"araucaria_adulta": fn["adult"], "araucaria_joven": fn["young"], "helecho": fn["fern"], "arbusto": fn["shrub"]}
+    meta = {"araucaria_adulta": fn["adult"], "araucaria_joven": fn["young"], "helecho": fn["fern"], "arbusto": fn["shrub"], "nothofagus": fn.get("noth", 0)}
     extra = {g: max(0, meta[g] - datos_n.get(g, 0)) for g in meta}
     rios = cfg["rivers"]
     barras = cfg["bars"]
@@ -153,7 +153,7 @@ def rellenar(h, n, size, cfg, datos_n, rng_seed=7):
 
 
 def crear_prototipos():
-    cor = mat_veg("corteza", "public/img/atacamatitan_bark.jpg", 0.9)
+    cor = mat_veg("corteza", wt.M["bark"], 0.9)
     hoj = mat_veg("hojas", None, 0.6)
     nt = hoj.node_tree
     tr = nt.nodes.new("ShaderNodeBsdfTranslucent")
@@ -181,6 +181,10 @@ def crear_prototipos():
         for me in P[k]:
             me.materials.append(cor)
             me.materials.append(hoj)
+    P["nothofagus"] = [fg.nothofagus(s) for s in (91, 92, 93)]
+    for me in P["nothofagus"]:
+        me.materials.append(cor)
+        me.materials.append(hoj)
     P["roca"] = [fg.roca(s) for s in range(51, 57)]
     P["roca_alta"] = [fg.roca(s, aplanada=1.0, rugosidad=0.22) for s in range(61, 64)]
     P["cerro"] = [fg.cerro(s) for s in (81, 82)]
@@ -197,6 +201,10 @@ def clasificar(clave):
     k = clave.split("#")[0]
     if re.search(r"lod_.*glb_1_0_0$", k) or re.search(r"env\d+_\d+_\d+l$", k):
         return None   # segundas mallas de LOD: mismas posiciones, no se duplican
+    if k.startswith("noth_c"):
+        return None   # la copa va sobre el mismo punto que su tronco (noth_t)
+    if k.startswith("noth_t"):
+        return "nothofagus"
     if k.startswith("shrub"):
         return "arbusto"
     if "araucaria_a" in k:
@@ -254,7 +262,7 @@ def colocar(P, datos):
 def colocar_extra(P, h, n, size, cfg, cuentas):
     extra, libre, rng = rellenar(h, n, size, cfg, cuentas)
     col = bpy.data.collections.get("flora_tolar")
-    base = {"araucaria_adulta": (17, 26), "araucaria_joven": (7, 12), "helecho": (1.3, 2.6), "arbusto": (0.5, 1.1)}
+    base = {"araucaria_adulta": (17, 26), "araucaria_joven": (7, 12), "helecho": (1.3, 2.6), "arbusto": (0.5, 1.1), "nothofagus": (7, 12)}
     centros = {g: [] for g in extra}
     for o in col.objects:
         for g in extra:
@@ -358,7 +366,7 @@ def cielo(rot_deg=23):
     nt = w.node_tree
     bg = nt.nodes["Background"]
     env = nt.nodes.new("ShaderNodeTexEnvironment")
-    env.image = bpy.data.images.load(str(RAIZ / "public/img/atacamatitan_sky.jpg"))
+    env.image = bpy.data.images.load(str(RAIZ / "public" / wt.M["sky"]))
     coord = nt.nodes.new("ShaderNodeTexCoord")
     mp = nt.nodes.new("ShaderNodeMapping")
     mp.inputs["Rotation"].default_value = (0, 0, math.radians(rot_deg + 90))
@@ -444,18 +452,41 @@ def render(cam, ruta, muestras):
     bpy.ops.render.render(write_still=True)
 
 
+NOMBRES = {"atacamatitan": ("world1", "tolar"), "arackar": ("arackar", "arackar"), "patagonia": ("patagonia", "patagonia"),
+           "stegouros": ("stegouros", "stegouros"), "aysen": ("aysen", "aysen")}
+
+
+def configurar_mundo(mundo, cfg):
+    """Rellena wt.M con los datos del mundo (color, cielo, detalle, tinte y sol) tomados de la config del juego."""
+    d, nombre = NOMBRES[mundo]
+    t = cfg["terrain"]
+    det = t["detail"]["sand"]
+    pt = t.get("photoTint") or [1, 1, 1]
+    sol = cfg["sun"]
+    pos = tuple(float(v) for v in sol["pos"].split())
+    h = sol["color"].lstrip("#")
+    col = tuple(int(h[i:i + 2], 16) / 255 for i in (0, 2, 4))
+    pref = {"patagonia": "gonkoken"}.get(mundo, mundo)
+    wt.M.update(dir=d, nombre=nombre, bark=f"public/img/{pref}_bark.jpg", color=t["color"], sky=cfg["panorama"] if "panorama" in cfg and cfg["panorama"] else f"img/{mundo}_sky.jpg",
+                detalle=(det["d"], det["n"], tuple(det["mean"]), det["size"], det["size"] * 0.63),
+                tinte=tuple(1 + (v - 1) * 0.3 for v in pt), sol=(pos, col, sol["intensity"]))
+    print("[mundo]", mundo, wt.M)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--render", action="store_true")
     ap.add_argument("--sin-horneado", action="store_true")
     ap.add_argument("--samples", type=int, default=48)
     ap.add_argument("--subdiv", type=int, default=1)
+    ap.add_argument("--mundo", default="atacamatitan")
     ap.add_argument("--calidad", default="alta", choices=["alta", "media", "baja"])
     a = ap.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:])
     CAL["nombre"] = a.calidad
     fg.set_calidad(a.calidad)
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    cfg = json.loads((RAIZ / "src/data/worlds.generated.json").read_text())["PUB"]["atacamatitan"]
+    cfg = json.loads((RAIZ / "src/data/worlds.generated.json").read_text())["PUB"][a.mundo]
+    configurar_mundo(a.mundo, cfg)
     n, size, h = wt.cargar_alturas()
     if a.calidad == "baja":   # rejilla a la mitad (75x75) para celulares
         m = (n - 1) // 2 + 1
@@ -468,7 +499,7 @@ def main():
     cielo()
     cauces(h, n, size, cfg)
     barras(h, n, size, cfg)
-    datos = json.loads((RAIZ / "blender/world1/flora_instancias.json").read_text())
+    datos = json.loads((RAIZ / "blender" / wt.M["dir"] / "flora_instancias.json").read_text())
     P = crear_prototipos()
     cuentas = colocar(P, datos)
     sembrados = colocar_extra(P, h, n, size, cfg, cuentas)
@@ -480,19 +511,19 @@ def main():
     cam_ancha = camara("cam_ancha", (0, -120, 55), (0, 0, 8), 60)
     cam_arbol = camara("cam_arbol", (-60, -95, 3), (-45, -108, 12), 60)
     SALIDA.mkdir(parents=True, exist_ok=True)
-    bpy.ops.wm.save_as_mainfile(filepath=str(SALIDA / f"world1_escena_{a.calidad}.blend"))
+    bpy.ops.wm.save_as_mainfile(filepath=str(SALIDA / f"{wt.M['nombre']}_escena_{a.calidad}.blend"))
     mat_orig = obj.data.materials[0]
     if not a.sin_horneado:
         obj.data.materials[0] = hornear_terreno(obj, 4096 if a.calidad == "alta" else 2048)
-    bpy.ops.export_scene.gltf(filepath=str(SALIDA / f"world1_escena_{a.calidad}.glb"), export_format="GLB", export_apply=True,
+    bpy.ops.export_scene.gltf(filepath=str(SALIDA / f"{wt.M['nombre']}_escena_{a.calidad}.glb"), export_format="GLB", export_apply=True,
                               export_cameras=False, export_lights=False, export_yup=True)
     obj.data.materials[0] = mat_orig
     tris = sum(len(o.data.polygons) for o in bpy.data.objects if o.type == "MESH")
     print("[world1] objetos:", len(bpy.data.objects), "| polígonos totales (con instancias):", tris)
     if a.render:
-        render(cam_juego, SALIDA / f"w1_{a.calidad}_cam_juego.png", a.samples)
-        render(cam_ancha, SALIDA / f"w1_{a.calidad}_cam_ancha.png", a.samples)
-        render(cam_arbol, SALIDA / f"w1_{a.calidad}_cam_arbol.png", a.samples)
+        render(cam_juego, SALIDA / f"{wt.M['nombre']}_{a.calidad}_cam_juego.png", a.samples)
+        render(cam_ancha, SALIDA / f"{wt.M['nombre']}_{a.calidad}_cam_ancha.png", a.samples)
+        render(cam_arbol, SALIDA / f"{wt.M['nombre']}_{a.calidad}_cam_arbol.png", a.samples)
 
 
 if __name__ == "__main__":

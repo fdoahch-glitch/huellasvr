@@ -2,8 +2,11 @@ import { LoadAssetContainerAsync, Mesh, PBRMaterial, Texture, type AbstractMesh 
 import "@babylonjs/loaders/glTF";
 import type { GameContext } from "../context";
 
+/** Prefijo del GLB generado por scripts/blender/world1_escena.py para cada mundo. */
+const ARCHIVO: Record<string, string> = { atacamatitan: "tolar" };
+
 /** Mallas procedurales de Tolar que reemplaza el mundo modelado en Blender (el resto: cielo, nubes, dinos, efectos, se mantiene). */
-const REEMPLAZADAS = /^(terrain|mountains|ribbon|disc|shrub_|lod_real_|real_models\/|env\d+_)/;
+const REEMPLAZADAS = /^(terrain|mountains|ribbon|disc|shrub_|noth_|lod_real_|real_models\/|env\d+_)/;
 
 /**
  * Modo de prueba `?blender=1`: carga el GLB reconstruido en Blender (terreno, montañas, cauces, rocas y vegetación)
@@ -11,7 +14,8 @@ const REEMPLAZADAS = /^(terrain|mountains|ribbon|disc|shrub_|lod_real_|real_mode
  * guardia de caminata) sigue siendo el original, porque el GLB se muestreó de él.
  */
 export async function setupBlenderWorld(ctx: GameContext): Promise<void> {
-  const nombre = `models/blender/world1_escena_${ctx.quality.name}.glb`;
+  const prefijo = ARCHIVO[ctx.worldKey] ?? ctx.worldKey;
+  const nombre = `models/blender/${prefijo}_escena_${ctx.quality.name}.glb`;
   const container = await LoadAssetContainerAsync(ctx.asset(nombre), ctx.scene);
   container.addAllToScene();
 
@@ -29,8 +33,9 @@ export async function setupBlenderWorld(ctx: GameContext): Promise<void> {
     if (mat.name === "hojas") mat.albedoColor.scaleInPlace(0.8);
     if (mat.name === "terreno_tolar_export") {
       // detalle fino repetido cada ~3 m sobre el color horneado (el horneado solo llega a ~15 cm/píxel)
-      const d = new Texture(ctx.asset("img/ps_forest_d.jpg"), ctx.scene);
-      d.uScale = d.vScale = 100;
+      const det = (ctx.world.terrain as { detail?: { sand?: { d: string; size: number } } } | undefined)?.detail?.sand;
+      const d = new Texture(ctx.asset(det?.d ?? "img/ps_forest_d.jpg"), ctx.scene);
+      d.uScale = d.vScale = 300 / (det?.size ?? 3);
       mat.detailMap.texture = d;
       mat.detailMap.isEnabled = true;
       mat.detailMap.diffuseBlendLevel = 0.35;

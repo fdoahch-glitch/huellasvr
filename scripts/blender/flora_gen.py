@@ -278,6 +278,52 @@ def arbusto(seed=1):
     return _a_mesh(bm, "arbusto")
 
 
+def nothofagus(seed=1):
+    """Árbol de hoja ancha (ñirre/lenga), de ~1 unidad de alto: tronco corto y torcido, ramas que se abren y racimos de hojas redondeadas."""
+    rng = random.Random(seed)
+    bm = bmesh.new()
+    luv, lc = _capas(bm)
+    pts = []
+    p = Vector((0, 0, 0))
+    for i in range(7):
+        pts.append(p.copy())
+        p = p + Vector((rng.uniform(-0.012, 0.012), rng.uniform(-0.012, 0.012), 0.06))
+    tubo(bm, pts, [0.030 * (1 - i / 7) + 0.014 for i in range(7)], max(5, Q['lados']), (0.42, 0.34, 0.26, 1), v_rep=3)
+    verde = (0.20, 0.36, 0.07)
+    nram = 5 + (1 if Q['hojas'] > 0.5 else 0)
+    for b in range(nram):
+        az = 2 * math.pi * b / nram + rng.uniform(-0.3, 0.3)
+        d = Vector((math.cos(az), math.sin(az), 0))
+        ini = pts[3 + b % 4]
+        elev = math.radians(rng.uniform(25, 55))
+        for sub in range(3):
+            a2 = az + rng.uniform(-0.6, 0.6) * (sub > 0)
+            d2 = Vector((math.cos(a2), math.sin(a2), 0))
+            largo = rng.uniform(0.25, 0.38) * (1 if sub == 0 else 0.7)
+            segs = 6
+            q = ini.copy() if sub == 0 else rp[2].copy()
+            rp = []
+            ang = elev + (0 if sub == 0 else math.radians(rng.uniform(-10, 15)))
+            for i in range(segs):
+                rp.append(q.copy())
+                ang -= math.radians(rng.uniform(2, 10))
+                q = q + (d2 * math.cos(ang) + Vector((0, 0, math.sin(ang)))) * (largo / segs)
+            tubo(bm, rp, [0.012 * (1 - i / segs) * (1 if sub == 0 else 0.6) + 0.002 for i in range(segs)], 4, (0.36, 0.28, 0.2, 1), tapa=False)
+            ncl = int(16 * Q['hojas']) + 3
+            for j in range(ncl):
+                u = 0.25 + 0.75 * j / max(ncl - 1, 1)
+                idx = min(int(u * (segs - 1)), segs - 2)
+                fr = u * (segs - 1) - idx
+                pos = rp[idx].lerp(rp[idx + 1], fr)
+                tg = (rp[idx + 1] - rp[idx]).normalized()
+                for k in range(7):
+                    dd = Vector((rng.gauss(0, 1), rng.gauss(0, 1), rng.gauss(0, 1) * 0.7)).normalized()
+                    off = Vector((rng.gauss(0, 0.02), rng.gauss(0, 0.02), rng.gauss(0, 0.015)))
+                    hoja(bm, pos + off, dd, tg, rng.uniform(0.04, 0.06) * Q['esc'] ** 0.7, rng.uniform(0.035, 0.05) * Q['esc'] ** 0.7,
+                         _tono(rng, (*verde, 1), 0.25), curva=0.15, luv=luv, lc=lc)
+    return _a_mesh(bm, "nothofagus")
+
+
 # ---------------------------------------------------------------- rocas
 
 ROCA_BASE = (0.55, 0.28, 0.17)    # rockColor #b8704c en lineal aproximado

@@ -19,8 +19,14 @@ RAIZ = Path(__file__).resolve().parents[2]
 SALIDA = RAIZ / "build" / "blender"
 
 
+# Parámetros del mundo activo (los rellena world1_escena.py según --mundo). Por defecto: Tolar.
+M = {"dir": "world1", "color": "img/atacamatitan_c.jpg", "sky": "img/atacamatitan_sky.jpg", "bark": "public/img/atacamatitan_bark.jpg",
+     "detalle": ("img/ps_forest_d.jpg", "img/ps_forest_n.jpg", (0.1537, 0.1077, 0.0613), 3.0, 1.9),
+     "tinte": (1.15, 0.95, 0.8), "sol": ((25, 34, -10), (1.0, 0.95, 0.84), 1.15), "nombre": "tolar"}
+
+
 def cargar_alturas():
-    d = json.loads((RAIZ / "blender/world1/terrain_heights.json").read_text())
+    d = json.loads((RAIZ / "blender" / M["dir"] / "terrain_heights.json").read_text())
     return d["N"], d["size"], d["heights"]
 
 
@@ -83,12 +89,12 @@ def material_terreno(obj):
     nt = mat.node_tree
     bsdf = nt.nodes["Principled BSDF"]
     base = nt.nodes.new("ShaderNodeTexImage")
-    base.image = bpy.data.images.load(str(RAIZ / "public/img/atacamatitan_c.jpg"))
-    d1 = _tex(nt, "public/img/ps_forest_d.jpg", 3.0)
-    d2 = _tex(nt, "public/img/ps_forest_d.jpg", 1.9)
-    n1 = _tex(nt, "public/img/ps_forest_n.jpg", 3.0, True)
-    n2 = _tex(nt, "public/img/ps_forest_n.jpg", 1.9, True)
-    media = (0.1537, 0.1077, 0.0613)
+    base.image = bpy.data.images.load(str(RAIZ / "public" / M["color"]))
+    dd, dn, media, e1, e2 = M["detalle"]
+    d1 = _tex(nt, "public/" + dd, e1)
+    d2 = _tex(nt, "public/" + dd, e2)
+    n1 = _tex(nt, "public/" + dn, e1, True)
+    n2 = _tex(nt, "public/" + dn, e2, True)
     mezcla_d = nt.nodes.new("ShaderNodeMix")
     mezcla_d.data_type = "RGBA"
     mezcla_d.inputs["Factor"].default_value = 0.5
@@ -117,7 +123,7 @@ def material_terreno(obj):
     tinte.data_type = "RGBA"
     tinte.blend_type = "MULTIPLY"
     tinte.inputs["Factor"].default_value = 1.0
-    tinte.inputs["B"].default_value = (1.15, 0.95, 0.8, 1)
+    tinte.inputs["B"].default_value = (*M["tinte"], 1)
     nt.links.new(mul.outputs["Result"], tinte.inputs["A"])
     bri = nt.nodes.new("ShaderNodeBrightContrast")
     bri.inputs["Bright"].default_value = 0.0
@@ -138,10 +144,10 @@ def material_terreno(obj):
 
 def luz_y_cielo():
     # Sol de Tolar: pos "25 34 -10" (Babylon) -> dirección hacia el origen
-    sx, sy, sz = 25, 34, -10
+    (sx, sy, sz), color, inten = M["sol"]
     sol = bpy.data.lights.new("sol_tolar", "SUN")
-    sol.energy = 4.0
-    sol.color = (1.0, 0.95, 0.84)
+    sol.energy = 3.5 * inten
+    sol.color = color
     sol.angle = math.radians(0.6)
     o = bpy.data.objects.new("sol_tolar", sol)
     bpy.context.collection.objects.link(o)
