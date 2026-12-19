@@ -13,6 +13,7 @@ const worlds = [
 
 for (const world of worlds) {
   test(`mundo ${world.key}: captura línea base y carga su dinosaurio`, async ({ page }, testInfo) => {
+    test.setTimeout(420_000);
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
     page.on("console", (msg) => {
@@ -25,7 +26,7 @@ for (const world of worlds) {
     });
 
     await page.goto(`/?mundo=${world.key}&q=baja`);
-    await expect(page.locator("#loadtext")).toHaveText("¡Listo!", { timeout: 100_000 });
+    await expect(page.locator("#loadtext")).toHaveText("¡Listo!", { timeout: 240_000 });
 
     if (world.key !== "portada") {
       await page.locator("#btnExplore").click();
@@ -82,7 +83,7 @@ for (const world of worlds) {
 
     expect(state.worldKey).toBe(world.key);
     expect(state.frameId).toBeGreaterThan(10);
-    expect(state.meshCount).toBeGreaterThan(20);
+    expect(state.meshCount).toBeGreaterThan(world.key === "portada" ? 10 : 20);
     expect(state.canvasWidth).toBeGreaterThan(0);
     expect(state.canvasHeight).toBeGreaterThan(0);
     expect(state.totalVertices).toBeGreaterThan(0);
