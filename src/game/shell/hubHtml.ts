@@ -118,7 +118,7 @@ export async function setupHubHtml(
       const px = (r.left + r.width / 2) * sx, py = (r.top + r.height * 0.86) * sy;
       sc.root.position.set((px / W - 0.5) * 2 * halfW, PY + (0.5 - py / H) * 2 * halfH, PZ + DOFF);
       const unit = (2 * halfH) / H;
-      sc.root.scaling.setAll((r.width * sx * 1.2 * unit) / CARDS[i].len);
+      sc.root.scaling.setAll((r.width * sx * 0.95 * unit) / CARDS[i].len);
     }
   });
 }
