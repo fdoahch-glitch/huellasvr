@@ -1,5 +1,6 @@
 import type { GameContext } from "../context";
 import { getState } from "./state";
+import { setupGait } from "./gait";
 import { setupGamepad } from "./gamepad";
 import { setupGaze } from "./gaze";
 import { setupGuard } from "./guard";
@@ -17,6 +18,7 @@ export { checkSensors } from "./sensors";
 export async function setupControls(ctx: GameContext): Promise<void> {
   await setupLook(ctx);
   await setupGuard(ctx);
+  await setupGait(ctx);
   await setupLocomotion(ctx);
   await setupKeyboard(ctx);
   await setupGamepad(ctx);

@@ -1,6 +1,7 @@
 import { Vector3 } from "@babylonjs/core";
 import type { GameContext } from "../context";
 import { getGuard } from "./guard";
+import { reportMove } from "./gait";
 import { emitDinoTap, eyePos, forward3, forwardFlat, getState, hideWelcome, isVisorActive, pickDino } from "./state";
 
 const dz = (v: number): number => { const a = Math.abs(v); return a < 0.18 ? 0 : (Math.sign(v) * (a - 0.18)) / 0.82; };
@@ -65,6 +66,7 @@ export async function setupGamepad(ctx: GameContext): Promise<void> {
       const mx = (fw.x * -ly + -fw.z * lx) * sp, mz = (fw.z * -ly + fw.x * lx) * sp;
       const p = ctx.rig.position;
       const q = guard.resolve(p.x + mx, p.z + mz, p.x, p.z);
+      reportMove(ctx, Math.hypot(q[0] - p.x, q[1] - p.z));
       p.x = q[0]; p.z = q[1];
       hideWelcome(ctx);
     }
