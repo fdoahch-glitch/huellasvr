@@ -1,4 +1,4 @@
-import { LoadAssetContainerAsync, Mesh, PBRMaterial, Texture, type AbstractMesh } from "@babylonjs/core";
+import { LoadAssetContainerAsync, Mesh, MeshoptCompression, PBRMaterial, Texture, type AbstractMesh } from "@babylonjs/core";
 import "@babylonjs/loaders/glTF";
 import type { GameContext } from "../context";
 
@@ -18,6 +18,9 @@ export const esMovil = (): boolean => /Android|iPhone|iPad|Mobi/i.test(navigator
 const glbCalidad = (q: string): string => (q === "alta" && esMovil() ? "movil" : q);
 
 export async function setupBlenderWorld(ctx: GameContext): Promise<void> {
+  // Los GLB de los mundos vienen comprimidos con meshopt (Actions los comprime al generarlos): el decodificador se sirve
+  // desde el propio juego (public/lib) en vez de la CDN de Babylon, así funciona sin internet y sin otra descarga externa.
+  MeshoptCompression.Configuration = { decoder: { url: ctx.asset("lib/meshopt_decoder.js") } };
   const prefijo = ARCHIVO[ctx.worldKey] ?? ctx.worldKey;
   const nombre = `models/blender/${prefijo}_escena_${glbCalidad(ctx.quality.name)}.glb`;
   let container;

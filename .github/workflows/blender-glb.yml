@@ -35,6 +35,14 @@ jobs:
         run: pip install bpy==5.3.1 opencv-python-headless
       - name: Exportar ${{ matrix.mundo }} (${{ matrix.calidad }})
         run: python scripts/blender/world1_escena.py --mundo ${{ matrix.mundo }} --calidad ${{ matrix.calidad }}
+      - name: Comprimir el GLB con meshopt (geometría cuantizada y comprimida, ~2 a 3 veces menos peso)
+        run: |
+          f=build/blender/*_escena_${{ matrix.calidad }}.glb
+          for g in $f; do
+            npx --yes @gltf-transform/cli@4.5.1 meshopt "$g" "$g.tmp" --level high
+            ls -l "$g" "$g.tmp"
+            mv "$g.tmp" "$g"
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: glb-${{ matrix.mundo }}-${{ matrix.calidad }}
