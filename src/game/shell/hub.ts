@@ -213,7 +213,15 @@ function openQuality(ctx: GameContext): void {
   const set = (name: string): void => {
     try { localStorage.setItem("huellasQ", name); } catch { /* sin almacenamiento */ }
     try { sessionStorage.setItem("huellasVisor", (window as unknown as { __stereo?: boolean }).__stereo ? "1" : ""); } catch { /* sin almacenamiento */ }
-    location.reload();
+    // Libera la GPU antes de recargar: en celulares el contexto WebGL viejo tarda en soltarse y el nuevo falla ("WebGL not supported")
+    try {
+      ctx.engine.stopRenderLoop();
+      const gl = ctx.canvas.getContext("webgl2") as WebGL2RenderingContext | null;
+      ctx.scene.dispose();
+      ctx.engine.dispose();
+      gl?.getExtension("WEBGL_lose_context")?.loseContext();
+    } catch { /* sigue igual */ }
+    setTimeout(() => location.reload(), 900);
   };
   const order = ["baja", "media", "alta"];
   if ((window as unknown as { __stereo?: boolean }).__stereo) { set(order[(order.indexOf(ctx.quality.name) + 1) % 3]); return; }

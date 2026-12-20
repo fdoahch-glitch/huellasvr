@@ -31,6 +31,16 @@ export function goWorld(key: string | null): void {
 
 async function boot(): Promise<void> {
   const ctx: DisposableContext = createContext(canvas, worldKey) as DisposableContext;
+  // Si la GPU del celular pierde el contexto (memoria/tiempo), baja un nivel de calidad y recarga sola, una sola vez.
+  canvas.addEventListener("webglcontextlost", (e) => {
+    e.preventDefault();
+    const orden = ["baja", "media", "alta"];
+    const i = orden.indexOf(ctx.quality.name);
+    if (i <= 0 || sessionStorage.getItem("huellasBajada")) return;
+    sessionStorage.setItem("huellasBajada", "1");
+    try { localStorage.setItem("huellasQ", orden[i - 1]); } catch { /* sin almacenamiento */ }
+    setTimeout(() => location.reload(), 800);
+  });
   const { world } = ctx;
   const real = realMode();
   const dinoList = buildDinoList(world, ctx.quality, real);
@@ -119,8 +129,16 @@ async function boot(): Promise<void> {
   byId("fadeBlk").style.opacity = "0";
 }
 
-boot().catch((error) => {
+boot().then(() => { try { sessionStorage.removeItem("huellasRetry"); } catch { /* sin almacenamiento */ } }).catch((error) => {
   console.error(error);
   const text = document.getElementById("loadtext");
+  // Si el celular aún no suelta el WebGL de la página anterior, reintenta solo (hasta 4 veces)
+  const n = parseInt(sessionStorage.getItem("huellasRetry") ?? "0", 10) || 0;
+  if (/WebGL/i.test(String((error as Error)?.message ?? error)) && n < 4) {
+    sessionStorage.setItem("huellasRetry", String(n + 1));
+    if (text) text.textContent = "Preparando la GPU…";
+    setTimeout(() => location.reload(), 1500);
+    return;
+  }
   if (text) text.textContent = `No se pudo cargar el mundo: ${String((error as Error)?.message ?? error).slice(0, 160)}`;
 });
