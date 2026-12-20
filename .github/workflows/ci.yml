@@ -13,11 +13,14 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
-    env:
-      BUILD_NUMBER: ${{ github.run_number }}
-
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Número de versión (cantidad de commits, igual que la web)
+        shell: bash
+        run: echo "BUILD_NUMBER=$(git rev-list --count HEAD)" >> "$GITHUB_ENV"
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -104,4 +107,4 @@ jobs:
         run: |
           cp android/app/build/outputs/apk/debug/app-debug.apk HuellasVR.apk
           gh release delete ultima -y --cleanup-tag || true
-          gh release create ultima HuellasVR.apk --target "${{ github.sha }}" --title "Huellas VR - última compilación" --notes "build:${{ github.run_number }} · APK generado automáticamente desde main. Para actualizar: Actions > Build APK and verify worlds > Run workflow."
+          gh release create ultima HuellasVR.apk --target "${{ github.sha }}" --title "Huellas VR - última compilación" --notes "build:${{ env.BUILD_NUMBER }} · APK generado automáticamente desde main. Para actualizar: Actions > Build APK and verify worlds > Run workflow."

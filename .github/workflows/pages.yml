@@ -1,0 +1,48 @@
+name: Publicar juego web (actualización dentro del juego)
+
+# Publica la versión web del juego en GitHub Pages. El botón "Actualizar" de la app descarga desde aquí y se recarga sola.
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "android/**"
+      - "scripts/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      - name: Compilar
+        run: |
+          export BUILD_NUMBER=$(git rev-list --count HEAD)
+          npx vite build
+          echo "{\"build\": $BUILD_NUMBER}" > dist/version.json
+      - uses: actions/configure-pages@v5
+        with:
+          enablement: true
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+      - id: deployment
+        uses: actions/deploy-pages@v4

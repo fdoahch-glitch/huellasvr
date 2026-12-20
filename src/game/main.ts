@@ -1,4 +1,5 @@
 declare const __BUILD__: number;
+import { irARemotoSiCorresponde } from "./shell/update";
 import "./shell/game.css";
 import { createContext, type DisposableContext } from "./createContext";
 import { buildDinoList, publishedWorlds, realMode } from "./config";
@@ -129,7 +130,7 @@ async function boot(): Promise<void> {
   byId("fadeBlk").style.opacity = "0";
 }
 
-boot().then(() => { try { sessionStorage.removeItem("huellasRetry"); } catch { /* sin almacenamiento */ } }).catch((error) => {
+if (!irARemotoSiCorresponde()) boot().then(() => { try { sessionStorage.removeItem("huellasRetry"); } catch { /* sin almacenamiento */ } }).catch((error) => {
   console.error(error);
   const text = document.getElementById("loadtext");
   // Si el celular aún no suelta el WebGL de la página anterior, reintenta solo (hasta 4 veces)
