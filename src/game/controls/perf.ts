@@ -2,6 +2,7 @@ import type { GameContext } from "../context";
 import { getState, isVisorActive } from "./state";
 import { adapt } from "./stereo";
 import { perfState } from "../shell/perfReport";
+import { fpsMaximo } from "../shell/ajustes";
 
 /** perf: resolución con tope y, en calidad media/baja, quita dinosaurios de a poco si va lento. */
 export async function setupPerf(ctx: GameContext): Promise<void> {
@@ -23,14 +24,14 @@ export async function setupPerf(ctx: GameContext): Promise<void> {
 
   // Resolución dinámica: si tras cargar no se sostienen los cuadros por segundo, baja los píxeles de a poco (mínimo 720p).
   let ra = 0, rn = 0, rt = 0;
-  const objetivo = new URLSearchParams(location.search).get("fps") ? 1 : (/Android|iPhone|iPad|Mobi/i.test(navigator.userAgent) && !isVisorActive() ? 30 : 55);
+  const objetivo = (): number => { const f = fpsMaximo(); return f > 0 && !isVisorActive() ? Math.min(f, 55) : 55; };
   ctx.onFrame((dt) => {
     rt += dt;
     if (rt < 5 || dt > 0.5 || perfState.sinTope) return;          // espera a que termine la carga y se estabilice
     ra += dt; rn++;
     if (ra < 2) return;
     const f = rn / ra; ra = 0; rn = 0;
-    if (f < objetivo * 0.85 && adapt.cap > 1280 * 720) {
+    if (f < objetivo() * 0.85 && adapt.cap > 1280 * 720) {
       adapt.cap = Math.max(1280 * 720, Math.round(adapt.cap * 0.75));
       st.fixPR();
     }

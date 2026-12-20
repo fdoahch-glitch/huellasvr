@@ -1,5 +1,7 @@
 import type { AbstractMesh, BaseTexture } from "@babylonjs/core";
 import type { GameContext } from "../context";
+import { setQuality } from "../atmosphere/quality";
+import { guardarFps, leerFps, recomendar, type FpsElegido, type Recomendacion } from "./ajustes";
 
 declare const __BUILD__: number;
 
@@ -12,7 +14,7 @@ const r1 = (n: number): number => Math.round(n * 10) / 10;
 interface Fase { nombre: string; fps: number; cpuMs: number; p95Ms: number; maxMs: number; ganancia?: number }
 
 /** Mide `ms` milisegundos: cuadros por segundo reales, tiempo de CPU en render() y estirones. */
-async function medir(ctx: GameContext, ms: number): Promise<Omit<Fase, "nombre">> {
+export async function medir(ctx: GameContext, ms: number): Promise<Omit<Fase, "nombre">> {
   const scene = ctx.scene;
   const dts: number[] = [];
   let cpu = 0, n = 0, t0 = 0, last = performance.now();
@@ -83,6 +85,19 @@ function escena(ctx: GameContext): Record<string, unknown> {
     niebla: s.fogMode,
     particulas: s.particleSystems.length
   };
+}
+
+/** "Analizar equipo": mide ~6 s sin tope de cuadros y devuelve la calidad y los fps que conviene usar en este equipo. */
+export async function analizarEquipo(ctx: GameContext, progreso: (t: string) => void): Promise<{ rec: Recomendacion; fps: number; p95: number }> {
+  perfState.sinTope = true;
+  try {
+    progreso("Analizando el equipo… no toques la pantalla");
+    await esperar(1500);
+    const m = await medir(ctx, 6000);
+    const nav = navigator as Navigator & { deviceMemory?: number };
+    const rec = recomendar(ctx.quality.name, 1000 / Math.max(1, m.fps), m.p95Ms, nav.deviceMemory ?? null);
+    return { rec, fps: m.fps, p95: m.p95Ms };
+  } finally { perfState.sinTope = false; }
 }
 
 /** Corre la prueba completa (~45 s) y devuelve el informe. `progreso` recibe el texto de la fase actual. */
@@ -179,7 +194,16 @@ export function abrirPanelRendimiento(ctx: GameContext): void {
   d.id = "perfPanel";
   d.style.cssText = "position:fixed;inset:0;z-index:99998;background:#000c;display:flex;align-items:center;justify-content:center;font-family:Georgia,serif";
   d.innerHTML = `<div style="width:min(92vw,640px);max-height:88vh;overflow:auto;background:#2a1a10;border:3px solid #1b100a;border-radius:16px;padding:16px;color:#f3e3c0;text-align:center">
-    <h3 style="margin:0 0 8px">Probar rendimiento</h3>
+    <h3 style="margin:0 0 8px">Rendimiento</h3>
+    <div style="border:1px solid #6b4a30;border-radius:12px;padding:10px;margin-bottom:10px">
+      <p id="anTxt" style="margin:0 0 8px;font-size:14px">Analiza tu equipo y elige la mejor calidad automáticamente. Dura unos 8 segundos.</p>
+      <button id="anGo" style="padding:10px 16px;border-radius:10px;border:0;background:#e0a93b;font-weight:bold">Analizar equipo</button>
+      <div style="margin-top:10px;font-size:13px">Calidad:
+        <button data-q="baja" class="anQ">Baja</button><button data-q="media" class="anQ">Media</button><button data-q="alta" class="anQ">Alta</button></div>
+      <div style="margin-top:6px;font-size:13px">Cuadros por segundo:
+        <button data-f="30" class="anF">30</button><button data-f="60" class="anF">60</button><button data-f="0" class="anF">Sin tope</button></div>
+    </div>
+    <h4 style="margin:0 0 4px">Informe técnico</h4>
     <p id="pfTxt" style="margin:6px 0;font-size:14px">Dura unos 45 segundos. No muevas el celular ni toques la pantalla mientras mide.</p>
     <pre id="pfRes" style="text-align:left;font-size:12px;white-space:pre-wrap;margin:8px 0"></pre>
     <div id="pfBtns" style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
@@ -189,6 +213,31 @@ export function abrirPanelRendimiento(ctx: GameContext): void {
   document.body.appendChild(d);
   const q = <T extends HTMLElement>(id: string): T => d.querySelector<T>("#" + id)!;
   q("pfCerrar").onclick = () => d.remove();
+  const marcar = (): void => {
+    const fpsSel = leerFps();
+    d.querySelectorAll<HTMLButtonElement>(".anQ").forEach((b) => { b.style.cssText = `margin:2px;padding:6px 10px;border-radius:8px;border:0;background:${b.dataset.q === ctx.quality.name ? "#e0a93b" : "#6b4a30"};color:${b.dataset.q === ctx.quality.name ? "#000" : "#f3e3c0"}`; });
+    d.querySelectorAll<HTMLButtonElement>(".anF").forEach((b) => { const on = fpsSel !== null && String(fpsSel) === b.dataset.f; b.style.cssText = `margin:2px;padding:6px 10px;border-radius:8px;border:0;background:${on ? "#e0a93b" : "#6b4a30"};color:${on ? "#000" : "#f3e3c0"}`; });
+  };
+  marcar();
+  d.querySelectorAll<HTMLButtonElement>(".anQ").forEach((b) => { b.onclick = () => { if (b.dataset.q !== ctx.quality.name) setQuality(b.dataset.q as "baja" | "media" | "alta"); }; });
+  d.querySelectorAll<HTMLButtonElement>(".anF").forEach((b) => { b.onclick = () => { guardarFps(Number(b.dataset.f) as FpsElegido); marcar(); q("anTxt").textContent = "Listo: se aplica de inmediato."; }; });
+  q("anGo").onclick = async () => {
+    q<HTMLButtonElement>("anGo").disabled = true;
+    d.style.background = "#0006";
+    try {
+      const r = await analizarEquipo(ctx, (t) => { q("anTxt").textContent = t; });
+      d.style.background = "#000c";
+      guardarFps(r.rec.fps);
+      marcar();
+      q("anTxt").textContent = `${r.rec.motivo}. Medido: ${r.fps} fps.`;
+      if (r.rec.calidad !== ctx.quality.name) { q("anTxt").textContent += " Cambiando la calidad…"; setTimeout(() => setQuality(r.rec.calidad), 1200); }
+      else q<HTMLButtonElement>("anGo").disabled = false;
+    } catch (e) {
+      d.style.background = "#000c";
+      q("anTxt").textContent = "No se pudo analizar: " + String((e as Error)?.message ?? e);
+      q<HTMLButtonElement>("anGo").disabled = false;
+    }
+  };
   q("pfGo").onclick = async () => {
     q<HTMLButtonElement>("pfGo").disabled = true;
     d.style.background = "#0006";

@@ -1,3 +1,4 @@
+import { ktxActivo, prepararKtx2 } from "../world/ktx2";
 import { PBRMaterial, RawTexture, Texture, type AssetContainer, type Scene } from "@babylonjs/core";
 import type { GameContext } from "../context";
 
@@ -91,6 +92,7 @@ export function skinContainer(ctx: GameContext, container: AssetContainer, src: 
 
 /** Si existe models/tex2k/<modelo>_*.jpg se carga en segundo plano y reemplaza a la textura original. */
 function upgrade2k(ctx: GameContext, m: PBRMaterial, src: string, A: number): void {
+  prepararKtx2(ctx.asset);
   const base = (src.split("/").pop() ?? "").replace(/\.glb.*$/, "");
   const slots: ["albedoTexture" | "bumpTexture" | "metallicTexture", string][] = [
     ["albedoTexture", "_c"], ["bumpTexture", "_n"], ["metallicTexture", "_mr"]
@@ -101,17 +103,23 @@ function upgrade2k(ctx: GameContext, m: PBRMaterial, src: string, A: number): vo
     if (movil && slot !== "albedoTexture") continue;  // celular: 2K solo en el color; relieve y brillo quedan en 1K
     const old = m[slot];
     if (!(old instanceof Texture)) continue;
-    const t: Texture = new Texture(ctx.asset(`models/tex2k/${base}${suf}.jpg?v=33`), ctx.scene, false, false, Texture.TRILINEAR_SAMPLINGMODE,
-      () => {
-        t.anisotropicFilteringLevel = A;
-        t.wrapU = old.wrapU;
-        t.wrapV = old.wrapV;
-        t.coordinatesIndex = old.coordinatesIndex;
-        t.gammaSpace = old.gammaSpace;
-        m[slot] = t;
-        old.dispose();
-      },
-      () => { t.dispose(); }
-    );
+    const aplicar = (t: Texture): void => {
+      t.anisotropicFilteringLevel = A;
+      t.wrapU = old.wrapU;
+      t.wrapV = old.wrapV;
+      t.coordinatesIndex = old.coordinatesIndex;
+      t.gammaSpace = old.gammaSpace;
+      m[slot] = t;
+      old.dispose();
+    };
+    const cargarJpg = (): void => {
+      const tj: Texture = new Texture(ctx.asset(`models/tex2k/${base}${suf}.jpg?v=33`), ctx.scene, false, false, Texture.TRILINEAR_SAMPLINGMODE,
+        () => aplicar(tj), () => { tj.dispose(); });
+    };
+    // Relieve (_n): se queda en JPG, porque comprimido pierde detalle fino. Color y metal/rugosidad: KTX2.
+    if (!ktxActivo() || slot === "bumpTexture") { cargarJpg(); continue; }
+    // KTX2 primero (la GPU lo guarda comprimido); si falla por cualquier motivo, plan B: el JPG de siempre.
+    const tk: Texture = new Texture(ctx.asset(`models/tex2k/${base}${suf}.ktx2?v=1`), ctx.scene, false, false, Texture.TRILINEAR_SAMPLINGMODE,
+      () => aplicar(tk), () => { tk.dispose(); cargarJpg(); });
   }
 }

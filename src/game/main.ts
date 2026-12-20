@@ -1,6 +1,7 @@
 declare const __BUILD__: number;
 import { abrirPanelRendimiento, perfState } from "./shell/perfReport";
 import { irARemotoSiCorresponde } from "./shell/update";
+import { fpsMaximo } from "./shell/ajustes";
 import "./shell/game.css";
 import { createContext, type DisposableContext } from "./createContext";
 import { buildDinoList, publishedWorlds, realMode } from "./config";
@@ -54,7 +55,8 @@ async function boot(): Promise<void> {
   // Celular: 30 cuadros por segundo en pantalla normal (ahorra GPU, CPU y batería); en visor, sin tope (60).
   const movil = esMovil();
   const params0 = new URLSearchParams(location.search);
-  const fpsMax = parseInt(params0.get("fps") ?? "", 10) || (movil ? 30 : 0);
+  void params0;
+  void movil;
   // Diagnóstico: 5 toques rápidos en la esquina superior izquierda muestran/ocultan fps, resolución y mallas.
   let toques: number[] = [];
   let panel: HTMLDivElement | null = null;
@@ -84,6 +86,7 @@ async function boot(): Promise<void> {
     if (bucle) return;
     bucle = true;
     ctx.engine.runRenderLoop(() => {
+      const fpsMax = fpsMaximo();   // se lee en cada cuadro: el panel de rendimiento lo puede cambiar sin recargar
       if (fpsMax > 0 && !perfState.sinTope && !isVisorActive()) {
         const t = performance.now();
         if (t - ultimo < 1000 / fpsMax - 3) return;
