@@ -3,7 +3,7 @@ import { createContext, type DisposableContext } from "./createContext";
 import { buildDinoList, publishedWorlds, realMode } from "./config";
 import { setupWorldEnvironment } from "./world";
 import { setupFlora } from "./flora";
-import { setupBlenderWorld } from "./world/blenderWorld";
+import { setupBlenderWorld, esMovil } from "./world/blenderWorld";
 import { setupDinos, warmUp } from "./dinos";
 import { setupControls, enterVisor, exitVisor, isVisorActive } from "./controls";
 import { setupAtmosphere, cycleTimeOfDay, toggleRain, toggleMute, setQuality } from "./atmosphere";
@@ -38,7 +38,19 @@ async function boot(): Promise<void> {
   const hud: HudHandle = setupHud(ctx, { dinoCount: dinoList.length, real, hub: !!world.hub });
   hud.setProgress(0, "Cargando…");
 
-  ctx.engine.runRenderLoop(() => ctx.scene.render());
+  // Celular: 30 cuadros por segundo en pantalla normal (ahorra GPU, CPU y batería); en visor, sin tope (60).
+  const movil = esMovil();
+  const params0 = new URLSearchParams(location.search);
+  const fpsMax = parseInt(params0.get("fps") ?? "", 10) || (movil ? 30 : 0);
+  let ultimo = 0;
+  ctx.engine.runRenderLoop(() => {
+    if (fpsMax > 0 && !isVisorActive()) {
+      const t = performance.now();
+      if (t - ultimo < 1000 / fpsMax - 3) return;
+      ultimo = t;
+    }
+    ctx.scene.render();
+  });
   window.addEventListener("resize", () => ctx.engine.resize());
   window.addEventListener("pagehide", () => ctx.dispose());
 

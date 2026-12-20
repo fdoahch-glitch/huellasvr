@@ -471,8 +471,8 @@ NOMBRES = {"atacamatitan": ("world1", "tolar"), "arackar": ("arackar", "arackar"
 
 
 # Color de la roca por mundo (lineal). El juego usa el mismo rockColor (#b8704c) en todos; aquí se ajusta al paisaje de cada uno.
-ROCAS = {"atacamatitan": (0.55, 0.28, 0.17), "arackar": (0.50, 0.34, 0.22), "patagonia": (0.26, 0.24, 0.21),
-         "stegouros": (0.30, 0.22, 0.15), "aysen": (0.24, 0.24, 0.23)}
+ROCAS = {"atacamatitan": (0.55, 0.28, 0.17), "arackar": (0.50, 0.34, 0.22), "patagonia": (0.38, 0.35, 0.30),
+         "stegouros": (0.45, 0.33, 0.23), "aysen": (0.38, 0.38, 0.36)}
 
 
 def configurar_mundo(mundo, cfg):
@@ -500,8 +500,13 @@ def main():
     ap.add_argument("--samples", type=int, default=48)
     ap.add_argument("--subdiv", type=int, default=1)
     ap.add_argument("--mundo", default="atacamatitan")
-    ap.add_argument("--calidad", default="alta", choices=["alta", "media", "baja"])
+    ap.add_argument("--calidad", default="alta", choices=["alta", "media", "baja", "movil"])
     a = ap.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:])
+    # "movil" = geometría de la calidad alta con texturas horneadas de 2048 (la memoria de video de un celular no aguanta 4096)
+    sufijo = a.calidad
+    res_tex = 2048 if sufijo in ("movil", "media", "baja") else 4096
+    if a.calidad == "movil":
+        a.calidad = "alta"
     CAL["nombre"] = a.calidad
     fg.set_calidad(a.calidad)
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -531,11 +536,11 @@ def main():
     cam_ancha = camara("cam_ancha", (0, -120, 55), (0, 0, 8), 60)
     cam_arbol = camara("cam_arbol", (-60, -95, 3), (-45, -108, 12), 60)
     SALIDA.mkdir(parents=True, exist_ok=True)
-    bpy.ops.wm.save_as_mainfile(filepath=str(SALIDA / f"{wt.M['nombre']}_escena_{a.calidad}.blend"))
+    bpy.ops.wm.save_as_mainfile(filepath=str(SALIDA / f"{wt.M['nombre']}_escena_{sufijo}.blend"))
     mat_orig = obj.data.materials[0]
     if not a.sin_horneado:
-        obj.data.materials[0] = hornear_terreno(obj, 4096 if a.calidad == "alta" else 2048)
-    bpy.ops.export_scene.gltf(filepath=str(SALIDA / f"{wt.M['nombre']}_escena_{a.calidad}.glb"), export_format="GLB", export_apply=True,
+        obj.data.materials[0] = hornear_terreno(obj, res_tex)
+    bpy.ops.export_scene.gltf(filepath=str(SALIDA / f"{wt.M['nombre']}_escena_{sufijo}.glb"), export_format="GLB", export_apply=True,
                               export_cameras=False, export_lights=False, export_yup=True)
     obj.data.materials[0] = mat_orig
     tris = sum(len(o.data.polygons) for o in bpy.data.objects if o.type == "MESH")

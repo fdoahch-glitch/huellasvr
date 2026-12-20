@@ -13,10 +13,20 @@ const REEMPLAZADAS = /^(terrain|mountains|ribbon|disc|shrub_|noth_|lod_real_|rea
  * según la calidad activa y oculta las mallas procedurales equivalentes. El terreno lógico (alturas, colisiones,
  * guardia de caminata) sigue siendo el original, porque el GLB se muestreó de él.
  */
+/** Celular/tableta (Android o iOS): en calidad alta usa la variante "movil" (misma geometría, texturas 2048 en vez de 4096). */
+export const esMovil = (): boolean => /Android|iPhone|iPad|Mobi/i.test(navigator.userAgent) || matchMedia("(pointer: coarse)").matches;
+const glbCalidad = (q: string): string => (q === "alta" && esMovil() ? "movil" : q);
+
 export async function setupBlenderWorld(ctx: GameContext): Promise<void> {
   const prefijo = ARCHIVO[ctx.worldKey] ?? ctx.worldKey;
-  const nombre = `models/blender/${prefijo}_escena_${ctx.quality.name}.glb`;
-  const container = await LoadAssetContainerAsync(ctx.asset(nombre), ctx.scene);
+  const nombre = `models/blender/${prefijo}_escena_${glbCalidad(ctx.quality.name)}.glb`;
+  let container;
+  try {
+    container = await LoadAssetContainerAsync(ctx.asset(nombre), ctx.scene);
+  } catch (e) {
+    if (!nombre.includes("_movil")) throw e;   // la variante móvil aún no existe: usa la alta
+    container = await LoadAssetContainerAsync(ctx.asset(nombre.replace("_movil", "_alta")), ctx.scene);
+  }
   container.addAllToScene();
 
   for (const m of ctx.scene.meshes) {
@@ -30,7 +40,10 @@ export async function setupBlenderWorld(ctx: GameContext): Promise<void> {
   for (const mat of container.materials) {
     if (!(mat instanceof PBRMaterial)) continue;
     if (mat.name === "montanas") mat.fogEnabled = false;
-    if (mat.name === "hojas") mat.albedoColor.scaleInPlace(0.8);
+    // rocas, corteza y hojas salían muy oscuras frente al paisaje: se aclaran
+    if (mat.name === "hojas") mat.albedoColor.scaleInPlace(1.15);
+    if (mat.name === "corteza") mat.albedoColor.scaleInPlace(1.5);
+    if (/^roca/.test(mat.name)) mat.albedoColor.scaleInPlace(1.3);
     if (/^agua/i.test(mat.name)) {
       // agua: lisa y reflectante (toma el reflejo del cielo/entorno), sin brillo metálico
       mat.metallic = 0;

@@ -24,7 +24,7 @@ jobs:
       fail-fast: false
       matrix:
         mundo: [atacamatitan, arackar, patagonia, stegouros, aysen]
-        calidad: [baja, media, alta]
+        calidad: [baja, media, alta, movil]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
