@@ -8,6 +8,9 @@ const IPD = 0.064;
 const ROTATE_HTML = '<div><div class="phone">📱</div><p>Gira el celular en horizontal<br>y colócalo en el visor</p></div>';
 const EXIT_HTML = "Toca 3 veces la pantalla para salir del visor";
 
+/** Tope de píxeles adaptable: baja solo si el equipo no sostiene los cuadros por segundo (nunca bajo 720p). */
+export const adapt = { cap: 1920 * 1080 };
+
 /** Tope de píxeles en modo visor (por defecto 720p en total); ?vr=1080 / 900 / 720 / 540. */
 export function visorPixelBudget(): number {
   const v = parseInt(new URLSearchParams(location.search).get("vr") ?? "", 10) || 720;
@@ -57,7 +60,7 @@ export async function setupStereo(ctx: GameContext): Promise<void> {
     const cv = ctx.canvas;
     const area = Math.max(1, cv.clientWidth * cv.clientHeight);
     const basePR = ctx.quality.name === "alta" ? Math.min(window.devicePixelRatio || 1, 2) : 1;
-    const budget = st.stereo ? Math.min(visorPixelBudget(), 1920 * 1080) : 1920 * 1080;
+    const budget = Math.min(adapt.cap, st.stereo ? Math.min(visorPixelBudget(), 1920 * 1080) : 1920 * 1080);
     const pr = Math.max(0.5, Math.min(basePR, Math.sqrt(budget / area)));
     const level = 1 / pr;
     if (Math.abs(level - ctx.engine.getHardwareScalingLevel()) > 0.01) ctx.engine.setHardwareScalingLevel(level);

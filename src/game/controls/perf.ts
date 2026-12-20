@@ -1,5 +1,6 @@
 import type { GameContext } from "../context";
-import { getState } from "./state";
+import { getState, isVisorActive } from "./state";
+import { adapt } from "./stereo";
 
 /** perf: resolución con tope y, en calidad media/baja, quita dinosaurios de a poco si va lento. */
 export async function setupPerf(ctx: GameContext): Promise<void> {
@@ -18,6 +19,21 @@ export async function setupPerf(ctx: GameContext): Promise<void> {
     box.style.cssText = "position:fixed;left:6px;bottom:6px;z-index:99;background:#000a;color:#fff;font:12px monospace;padding:4px 6px;border-radius:6px";
     document.body.appendChild(box);
   }
+
+  // Resolución dinámica: si tras cargar no se sostienen los cuadros por segundo, baja los píxeles de a poco (mínimo 720p).
+  let ra = 0, rn = 0, rt = 0;
+  const objetivo = new URLSearchParams(location.search).get("fps") ? 1 : (/Android|iPhone|iPad|Mobi/i.test(navigator.userAgent) && !isVisorActive() ? 30 : 55);
+  ctx.onFrame((dt) => {
+    rt += dt;
+    if (rt < 8 || dt > 0.5) return;          // espera a que termine la carga y se estabilice
+    ra += dt; rn++;
+    if (ra < 3) return;
+    const f = rn / ra; ra = 0; rn = 0;
+    if (f < objetivo * 0.85 && adapt.cap > 1280 * 720) {
+      adapt.cap = Math.max(1280 * 720, Math.round(adapt.cap * 0.8));
+      st.fixPR();
+    }
+  });
 
   ctx.onFrame((dt) => {
     elapsed += dt;

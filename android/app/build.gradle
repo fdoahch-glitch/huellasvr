@@ -13,8 +13,8 @@ android {
     defaultConfig {
         applicationId "io.huellasvr.app"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode (System.getenv("BUILD_NUMBER") ?: "1").toInteger()
+        versionName "1.0.${System.getenv("BUILD_NUMBER") ?: "0"}"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -22,7 +22,21 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        huellas {
+            // Firma fija (la llave la crea y conserva Actions, no está en el repositorio): cada APK nuevo se instala encima del anterior
+            if (System.getenv("HUELLAS_KEYSTORE")) {
+                storeFile file(System.getenv("HUELLAS_KEYSTORE"))
+                storePassword System.getenv("HUELLAS_KS_PASS")
+                keyAlias "huellasvr"
+                keyPassword System.getenv("HUELLAS_KS_PASS")
+            }
+        }
+    }
     buildTypes {
+        debug {
+            if (System.getenv("HUELLAS_KEYSTORE")) signingConfig signingConfigs.huellas
+        }
         release {
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'

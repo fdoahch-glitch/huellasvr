@@ -3,6 +3,7 @@ import type { GameContext } from "../context";
 import { allDinos } from "../config";
 import { INFO } from "../dinos/info";
 import { setupShowcase, type ShowcaseHandle } from "../dinos";
+import { actualizarApp, esApp } from "./update";
 
 /* Menú de inicio nuevo (celular vertical y horizontal, PC): paisaje de fondo + tarjetas HTML responsivas.
    Los dinosaurios siguen siendo 3D: cada uno se coloca sobre la ventana de su tarjeta, también al deslizar.
@@ -12,12 +13,12 @@ const PZ = -3.6;
 const PY = 1.4;
 const DOFF = 1.0;
 const IMG_ASPECT = 2048 / 760;
-const CARDS: { dino: string; world: string; len: number; yaw?: number; sub: string }[] = [
-  { dino: "chilesaurus", world: "aysen", len: 2.2, sub: "Jurásico" },
-  { dino: "atacamatitan", world: "atacamatitan", len: 2.6, yaw: -1.02, sub: "Cretácico" },
-  { dino: "arackar", world: "arackar", len: 2.4, sub: "Cretácico" },
-  { dino: "gonkoken", world: "patagonia", len: 2.3, sub: "Cretácico" },
-  { dino: "stegouros", world: "stegouros", len: 1.25, sub: "Cretácico" }
+const CARDS: { dino: string; world: string; len: number; yaw?: number; sub: string; fit?: number }[] = [
+  { dino: "chilesaurus", world: "aysen", len: 2.2, sub: "Jurásico", fit: 0.74 },
+  { dino: "atacamatitan", world: "atacamatitan", len: 2.6, yaw: -1.02, sub: "Cretácico", fit: 0.6 },
+  { dino: "arackar", world: "arackar", len: 2.4, sub: "Cretácico", fit: 0.74 },
+  { dino: "gonkoken", world: "patagonia", len: 2.3, sub: "Cretácico", fit: 0.74 },
+  { dino: "stegouros", world: "stegouros", len: 1.25, sub: "Cretácico", fit: 0.64 }
 ];
 
 export async function setupHubHtml(
@@ -51,10 +52,16 @@ export async function setupHubHtml(
     <footer>
       <button id="hVisor" type="button"><span>🥽</span> Visor VR</button>
       <button id="hCalidad" type="button"><span>⚙</span> Calidad: <b id="hQ"></b></button>
+      <button id="hUpdate" type="button" hidden><span>⬇</span> <b>Actualizar</b></button>
     </footer>`;
   document.body.appendChild(ui);
   ctx.onDispose(() => { ui.remove(); document.body.classList.remove("hubnew"); });
   ui.querySelector<HTMLElement>("#hQ")!.textContent = ctx.quality.name;
+  const bUp = ui.querySelector<HTMLButtonElement>("#hUpdate")!;
+  if (esApp()) {
+    bUp.hidden = false;
+    bUp.addEventListener("click", () => void actualizarApp((t) => { bUp.querySelector("b")!.textContent = t; }));
+  }
   const wrap = ui.querySelector<HTMLElement>("#hcards")!;
   const showcases: (ShowcaseHandle | null)[] = [];
   const els: HTMLElement[] = [];
@@ -118,7 +125,7 @@ export async function setupHubHtml(
       const px = (r.left + r.width / 2) * sx, py = (r.top + r.height * 0.86) * sy;
       sc.root.position.set((px / W - 0.5) * 2 * halfW, PY + (0.5 - py / H) * 2 * halfH, PZ + DOFF);
       const unit = (2 * halfH) / H;
-      sc.root.scaling.setAll((r.width * sx * 0.95 * unit) / CARDS[i].len);
+      sc.root.scaling.setAll((r.width * sx * (CARDS[i].fit ?? 0.74) * unit) / CARDS[i].len);
     }
   });
 }

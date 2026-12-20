@@ -1,6 +1,7 @@
 import { defineConfig } from "vite";
 
 export default defineConfig({
+  define: { __BUILD__: JSON.stringify(parseInt(process.env.BUILD_NUMBER ?? "0", 10) || 0) },
   base: "./",
   build: {
     target: "es2022",

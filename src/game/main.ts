@@ -64,7 +64,9 @@ async function boot(): Promise<void> {
     await setupHub(ctx, { goWorld, onProgress: hud.setProgress });
   } else {
     await setupFlora(ctx);
-    if (params.get("blender") !== "0" && worldKey !== "portada") await setupBlenderWorld(ctx);
+    if (params.get("blender") !== "0" && worldKey !== "portada") {
+      try { await setupBlenderWorld(ctx); } catch (e) { console.warn("mundo Blender no disponible, se usa el procedural", e); }
+    }
     ctx.events.addEventListener("dino-loaded", (e) => {
       const { loaded, total } = (e as CustomEvent<{ loaded: number; total: number }>).detail;
       hud.setProgress(Math.min(100, (loaded / Math.max(1, total)) * 100), `Cargando dinosaurios… ${loaded} de ${total}`);
@@ -98,5 +100,5 @@ async function boot(): Promise<void> {
 boot().catch((error) => {
   console.error(error);
   const text = document.getElementById("loadtext");
-  if (text) text.textContent = "No se pudo cargar el mundo. Revisa la consola.";
+  if (text) text.textContent = `No se pudo cargar el mundo: ${String((error as Error)?.message ?? error).slice(0, 160)}`;
 });

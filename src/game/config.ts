@@ -129,7 +129,8 @@ export function detectQuality(search = location.search): Quality {
   try { q = q || localStorage.getItem("huellasQ"); } catch { /* sin almacenamiento */ }
   if (!q) {
     const nav = navigator as Navigator & { deviceMemory?: number };
-    q = (navigator.hardwareConcurrency || 8) <= 4 || (nav.deviceMemory || 8) <= 3 ? "media" : "alta";
+    const movil = /Android|iPhone|iPad|Mobi/i.test(navigator.userAgent);   // celular: media por defecto (alta se puede elegir)
+    q = movil || (navigator.hardwareConcurrency || 8) <= 4 || (nav.deviceMemory || 8) <= 3 ? "media" : "alta";
   }
   const name: QualityName = q === "media" || q === "baja" ? q : "alta";
   return { name, k: { alta: 1, media: 0.6, baja: 0.3 }[name] };

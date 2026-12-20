@@ -13,6 +13,8 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
+    env:
+      BUILD_NUMBER: ${{ github.run_number }}
 
     steps:
       - uses: actions/checkout@v4
@@ -60,6 +62,30 @@ jobs:
       - name: Sync project
         run: npx cap sync
 
+      - name: Recuperar la llave de firma
+        id: ks
+        uses: actions/cache/restore@v4
+        with:
+          path: huellas-ks
+          key: huellas-ks-v1
+
+      - name: Crear la llave de firma si no existe
+        shell: bash
+        run: |
+          mkdir -p huellas-ks
+          if [ ! -f huellas-ks/huellasvr.keystore ]; then
+            keytool -genkeypair -keystore huellas-ks/huellasvr.keystore -alias huellasvr -keyalg RSA -keysize 2048 -validity 36500 -storepass huellasvr-ci -keypass huellasvr-ci -dname "CN=Huellas VR, O=Atrapa Cuentos, C=CL"
+          fi
+          echo "HUELLAS_KEYSTORE=$(cygpath -m "$GITHUB_WORKSPACE")/huellas-ks/huellasvr.keystore" >> "$GITHUB_ENV"
+          echo "HUELLAS_KS_PASS=huellasvr-ci" >> "$GITHUB_ENV"
+
+      - name: Guardar la llave de firma
+        if: steps.ks.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: huellas-ks
+          key: huellas-ks-v1
+
       - name: Build Android APK
         run: |
           cd android
@@ -78,4 +104,4 @@ jobs:
         run: |
           cp android/app/build/outputs/apk/debug/app-debug.apk HuellasVR.apk
           gh release delete ultima -y --cleanup-tag || true
-          gh release create ultima HuellasVR.apk --target "${{ github.sha }}" --title "Huellas VR - última compilación" --notes "APK generado automáticamente desde main. Para actualizar: Actions > Build APK and verify worlds > Run workflow."
+          gh release create ultima HuellasVR.apk --target "${{ github.sha }}" --title "Huellas VR - última compilación" --notes "build:${{ github.run_number }} · APK generado automáticamente desde main. Para actualizar: Actions > Build APK and verify worlds > Run workflow."

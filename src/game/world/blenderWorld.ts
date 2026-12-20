@@ -52,6 +52,7 @@ export async function setupBlenderWorld(ctx: GameContext): Promise<void> {
       mat.indexOfRefraction = 1.33;
       mat.backFaceCulling = false;
     }
+    if (esMovil()) mat.maxSimultaneousLights = 2;
     if (mat.name === "terreno_tolar_export") {
       // detalle fino repetido cada ~3 m sobre el color horneado (el horneado solo llega a ~15 cm/píxel)
       const det = (ctx.world.terrain as { detail?: { sand?: { d: string; size: number } } } | undefined)?.detail?.sand;
