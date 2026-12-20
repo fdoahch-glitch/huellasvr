@@ -84,7 +84,7 @@ export async function setupRealism(ctx: GameContext): Promise<void> {
   sun.shadowMaxZ = 160;
   const sg = new ShadowGenerator(ctx.quality.name === "alta" && !/Android|iPhone|iPad|Mobi/i.test(navigator.userAgent) ? 2048 : 1024, sun);
   sg.usePercentageCloserFiltering = true;
-  sg.filteringQuality = ctx.quality.name === "alta" ? ShadowGenerator.QUALITY_HIGH : ShadowGenerator.QUALITY_MEDIUM;
+  sg.filteringQuality = /Android|iPhone|iPad|Mobi/i.test(navigator.userAgent) ? ShadowGenerator.QUALITY_LOW : ctx.quality.name === "alta" ? ShadowGenerator.QUALITY_HIGH : ShadowGenerator.QUALITY_MEDIUM;
   sg.bias = 0.0006;
   sg.normalBias = 0.02;
   const map = sg.getShadowMap();

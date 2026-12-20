@@ -9,7 +9,7 @@ const ROTATE_HTML = '<div><div class="phone">📱</div><p>Gira el celular en hor
 const EXIT_HTML = "Toca 3 veces la pantalla para salir del visor";
 
 /** Tope de píxeles adaptable: baja solo si el equipo no sostiene los cuadros por segundo (nunca bajo 720p). */
-export const adapt = { cap: 1920 * 1080 };
+export const adapt = { cap: /Android|iPhone|iPad|Mobi/i.test(navigator.userAgent) ? 1600 * 900 : 1920 * 1080 };
 
 /** Tope de píxeles en modo visor (por defecto 720p en total); ?vr=1080 / 900 / 720 / 540. */
 export function visorPixelBudget(): number {

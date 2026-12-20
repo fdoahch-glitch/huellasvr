@@ -92,7 +92,10 @@ function upgrade2k(ctx: GameContext, m: PBRMaterial, src: string, A: number): vo
   const slots: ["albedoTexture" | "bumpTexture" | "metallicTexture", string][] = [
     ["albedoTexture", "_c"], ["bumpTexture", "_n"], ["metallicTexture", "_mr"]
   ];
+  const movil = /Android|iPhone|iPad|Mobi/i.test(navigator.userAgent);
+  if (movil && ctx.worldKey === "portada") return;   // menú en celular: texturas originales (ahorra ~300 MB de video)
   for (const [slot, suf] of slots) {
+    if (movil && slot !== "albedoTexture") continue;  // celular: 2K solo en el color; relieve y brillo quedan en 1K
     const old = m[slot];
     if (!(old instanceof Texture)) continue;
     const t: Texture = new Texture(ctx.asset(`models/tex2k/${base}${suf}.jpg?v=33`), ctx.scene, false, false, Texture.TRILINEAR_SAMPLINGMODE,

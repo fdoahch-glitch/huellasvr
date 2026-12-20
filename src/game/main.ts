@@ -1,3 +1,4 @@
+declare const __BUILD__: number;
 import "./shell/game.css";
 import { createContext, type DisposableContext } from "./createContext";
 import { buildDinoList, publishedWorlds, realMode } from "./config";
@@ -42,6 +43,27 @@ async function boot(): Promise<void> {
   const movil = esMovil();
   const params0 = new URLSearchParams(location.search);
   const fpsMax = parseInt(params0.get("fps") ?? "", 10) || (movil ? 30 : 0);
+  // Diagnóstico: 5 toques rápidos en la esquina superior izquierda muestran/ocultan fps, resolución y mallas.
+  let toques: number[] = [];
+  let panel: HTMLDivElement | null = null;
+  window.addEventListener("pointerdown", (e) => {
+    if (e.clientX > 90 || e.clientY > 90) return;
+    const t = performance.now();
+    toques = toques.filter((x) => t - x < 1800).concat(t);
+    if (toques.length < 5) return;
+    toques = [];
+    if (panel) { panel.remove(); panel = null; return; }
+    panel = document.createElement("div");
+    panel.style.cssText = "position:fixed;left:6px;top:6px;z-index:99999;background:#000b;color:#9f9;font:12px monospace;padding:6px 8px;border-radius:6px;pointer-events:none;white-space:pre";
+    document.body.appendChild(panel);
+    const tick = (): void => {
+      if (!panel) return;
+      const en = ctx.engine as unknown as { _drawCalls?: { current: number } };
+      panel.textContent = `${ctx.engine.getFps().toFixed(0)} fps  ${ctx.engine.getRenderWidth()}x${ctx.engine.getRenderHeight()}\nmallas ${ctx.scene.getActiveMeshes().length}  llamadas ${en._drawCalls?.current ?? "?"}\ncalidad ${ctx.quality.name}  v${typeof __BUILD__ === "number" ? __BUILD__ : 0}`;
+      setTimeout(tick, 500);
+    };
+    tick();
+  });
   let ultimo = 0;
   ctx.engine.runRenderLoop(() => {
     if (fpsMax > 0 && !isVisorActive()) {

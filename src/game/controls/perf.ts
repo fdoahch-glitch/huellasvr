@@ -25,12 +25,12 @@ export async function setupPerf(ctx: GameContext): Promise<void> {
   const objetivo = new URLSearchParams(location.search).get("fps") ? 1 : (/Android|iPhone|iPad|Mobi/i.test(navigator.userAgent) && !isVisorActive() ? 30 : 55);
   ctx.onFrame((dt) => {
     rt += dt;
-    if (rt < 8 || dt > 0.5) return;          // espera a que termine la carga y se estabilice
+    if (rt < 5 || dt > 0.5) return;          // espera a que termine la carga y se estabilice
     ra += dt; rn++;
-    if (ra < 3) return;
+    if (ra < 2) return;
     const f = rn / ra; ra = 0; rn = 0;
     if (f < objetivo * 0.85 && adapt.cap > 1280 * 720) {
-      adapt.cap = Math.max(1280 * 720, Math.round(adapt.cap * 0.8));
+      adapt.cap = Math.max(1280 * 720, Math.round(adapt.cap * 0.75));
       st.fixPR();
     }
   });
