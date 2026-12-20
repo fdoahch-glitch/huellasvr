@@ -27,8 +27,12 @@ export function createContext(canvas: HTMLCanvasElement, worldKey: string, engin
   const world: WorldConfig | undefined = publishedWorlds[worldKey];
   if (!world) throw new Error(`Mundo desconocido: ${worldKey}`);
   const quality = detectQuality();
-  const eng = engine ?? new Engine(canvas, true, {
-      alpha: false, stencil: false, antialias: false, powerPreference: "low-power",
+  // Suavizado de bordes (MSAA): la versión web original lo usa siempre. Aquí queda activo solo en PC con calidad alta
+  // (en celular cuesta GPU); se puede forzar con ?aa=1 o apagar con ?aa=0.
+  const aaParam = new URLSearchParams(location.search).get("aa");
+  const aa = aaParam ? aaParam === "1" : quality.name === "alta" && !/Android|iPhone|iPad|Mobi/i.test(navigator.userAgent);
+  const eng = engine ?? new Engine(canvas, aa, {
+      alpha: false, stencil: false, antialias: aa, powerPreference: "low-power",
     preserveDrawingBuffer: false, adaptToDeviceRatio: false
   });
 

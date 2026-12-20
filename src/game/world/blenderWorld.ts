@@ -1,6 +1,7 @@
-import { LoadAssetContainerAsync, Mesh, PBRMaterial, Texture, type AbstractMesh } from "@babylonjs/core";
+import { LoadAssetContainerAsync, Mesh, MeshoptCompression, PBRMaterial, Texture, type AbstractMesh } from "@babylonjs/core";
 import "@babylonjs/loaders/glTF";
 import type { GameContext } from "../context";
+import { prepararKtx2 } from "./ktx2";
 
 /** Prefijo del GLB generado por scripts/blender/world1_escena.py para cada mundo. */
 const ARCHIVO: Record<string, string> = { atacamatitan: "tolar" };
@@ -13,20 +14,19 @@ const REEMPLAZADAS = /^(terrain|mountains|ribbon|disc|shrub_|noth_|lod_real_|rea
  * según la calidad activa y oculta las mallas procedurales equivalentes. El terreno lógico (alturas, colisiones,
  * guardia de caminata) sigue siendo el original, porque el GLB se muestreó de él.
  */
-/** Celular/tableta (Android o iOS): en calidad alta usa la variante "movil" (misma geometría, texturas 2048 en vez de 4096). */
+/** Celular/tableta (Android o iOS). */
 export const esMovil = (): boolean => /Android|iPhone|iPad|Mobi/i.test(navigator.userAgent) || matchMedia("(pointer: coarse)").matches;
-const glbCalidad = (q: string): string => (q === "alta" && esMovil() ? "movil" : q);
+/** En celular la calidad alta usa la geometría de "media" (un tercio de los triángulos, texturas de 2048): libera GPU sin cambiar las formas. */
+const glbCalidad = (q: string): string => (q === "alta" && esMovil() ? "media" : q);
 
 export async function setupBlenderWorld(ctx: GameContext): Promise<void> {
+  // Los GLB de los mundos vienen comprimidos con meshopt (Actions los comprime al generarlos): el decodificador se sirve
+  // desde el propio juego (public/lib) en vez de la CDN de Babylon, así funciona sin internet y sin otra descarga externa.
+  prepararKtx2(ctx.asset);
+  MeshoptCompression.Configuration = { decoder: { url: ctx.asset("lib/meshopt_decoder.js") } };
   const prefijo = ARCHIVO[ctx.worldKey] ?? ctx.worldKey;
   const nombre = `models/blender/${prefijo}_escena_${glbCalidad(ctx.quality.name)}.glb`;
-  let container;
-  try {
-    container = await LoadAssetContainerAsync(ctx.asset(nombre), ctx.scene);
-  } catch (e) {
-    if (!nombre.includes("_movil")) throw e;   // la variante móvil aún no existe: usa la alta
-    container = await LoadAssetContainerAsync(ctx.asset(nombre.replace("_movil", "_alta")), ctx.scene);
-  }
+  const container = await LoadAssetContainerAsync(ctx.asset(nombre), ctx.scene);
   container.addAllToScene();
 
   for (const m of ctx.scene.meshes) {
@@ -37,6 +37,7 @@ export async function setupBlenderWorld(ctx: GameContext): Promise<void> {
   }
 
   // Mismos ajustes de niebla que los originales: las montañas no se ven afectadas por la niebla (mountains.ts).
+  let rocaBump: Texture | undefined;
   for (const mat of container.materials) {
     if (!(mat instanceof PBRMaterial)) continue;
     if (mat.name === "montanas") mat.fogEnabled = false;
@@ -52,16 +53,29 @@ export async function setupBlenderWorld(ctx: GameContext): Promise<void> {
       mat.indexOfRefraction = 1.33;
       mat.backFaceCulling = false;
     }
+    if (/^roca/.test(mat.name)) {
+      // Detalle de la roca con un normal map (grano y grietas) en vez de polígonos: la malla es redonda y suave,
+      // y los bordes se ven bien de cerca. Reutiliza una textura de 1024 que el juego ya tiene (no sube la memoria).
+      rocaBump ??= new Texture(ctx.asset("img/tx_stones_n.jpg"), ctx.scene);
+      mat.bumpTexture = rocaBump;
+      rocaBump.level = 0.9;
+      mat.roughness = 0.92;
+      mat.metallic = 0;
+    }
     if (esMovil()) mat.maxSimultaneousLights = 2;
     if (mat.name === "terreno_tolar_export") {
-      // detalle fino repetido cada ~3 m sobre el color horneado (el horneado solo llega a ~15 cm/píxel)
+      // Detalle fino repetido cada ~3 m sobre el color horneado (el horneado solo llega a ~7-15 cm/píxel): grano y relieve cerca de los pies.
+      // Textura empaquetada para el detalle de Babylon (R = brillo relativo, G/A = normal), generada de ps_*_d y ps_*_n: misma memoria que antes.
       const det = (ctx.world.terrain as { detail?: { sand?: { d: string; size: number } } } | undefined)?.detail?.sand;
-      const d = new Texture(ctx.asset(det?.d ?? "img/ps_forest_d.jpg"), ctx.scene);
+      const empaq = /ps_(forest|leaves)_d/.exec(det?.d ?? "ps_forest_d");
+      const empaquetada = !!empaq;
+      const d = new Texture(ctx.asset(empaq ? `img/detalle_${empaq[1]}.png` : (det?.d ?? "img/ps_forest_d.jpg")), ctx.scene);
       d.uScale = d.vScale = 300 / (det?.size ?? 3);
       mat.detailMap.texture = d;
       mat.detailMap.isEnabled = true;
-      mat.detailMap.diffuseBlendLevel = 0.35;
-      mat.detailMap.bumpLevel = 0;
+      mat.detailMap.diffuseBlendLevel = empaquetada ? 0.6 : 0.35;
+      mat.detailMap.bumpLevel = empaquetada ? 1.3 : 0;
+      mat.detailMap.roughnessBlendLevel = 0;
     }
   }
 

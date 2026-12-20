@@ -1,0 +1,47 @@
+name: Llave de firma (mantener y respaldar)
+
+# 1) Cada semana toca la caché de la llave para que GitHub no la borre (se borra a los 7 días sin uso).
+#    Si ya no existe, el trabajo falla y GitHub avisa por correo.
+# 2) A mano ("Run workflow"): crea un respaldo CIFRADO de la llave para descargar y guardar a salvo.
+#    Necesita el secreto RESPALDO_CLAVE (una frase larga que tú inventas; ver docs/llave-firma.md).
+on:
+  schedule:
+    - cron: "17 9 * * 1"
+  workflow_dispatch:
+    inputs:
+      respaldar:
+        description: "Crear respaldo cifrado (necesita el secreto RESPALDO_CLAVE)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  llave:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Restaurar la llave desde la caché (esto la mantiene viva)
+        id: ks
+        uses: actions/cache/restore@v4
+        with:
+          path: huellas-ks
+          key: huellas-ks-v1
+          fail-on-cache-miss: true
+
+      - name: Respaldo cifrado (solo si se pidió)
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.respaldar }}
+        env:
+          RESPALDO_CLAVE: ${{ secrets.RESPALDO_CLAVE }}
+        run: |
+          [ -n "$RESPALDO_CLAVE" ] || { echo "Falta el secreto RESPALDO_CLAVE"; exit 1; }
+          openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:RESPALDO_CLAVE -in huellas-ks/huellasvr.keystore -out huellasvr.keystore.cifrado
+          ls -l huellasvr.keystore.cifrado
+
+      - name: Subir el respaldo cifrado
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.respaldar }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: respaldo-llave-cifrado
+          path: huellasvr.keystore.cifrado
+          retention-days: 30

@@ -25,7 +25,7 @@ jobs:
       fail-fast: false
       matrix:
         mundo: [atacamatitan, arackar, patagonia, stegouros, aysen]
-        calidad: [baja, media, alta, movil]
+        calidad: [baja, media, alta]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -35,6 +35,33 @@ jobs:
         run: pip install bpy==5.3.1 opencv-python-headless
       - name: Exportar ${{ matrix.mundo }} (${{ matrix.calidad }})
         run: python scripts/blender/world1_escena.py --mundo ${{ matrix.mundo }} --calidad ${{ matrix.calidad }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Texturas a KTX2 (la GPU las guarda ~4 veces más livianas; las con transparencia no se tocan)
+        run: |
+          mkdir -p build/ktx
+          npm i --no-save --no-audit --no-fund @gltf-transform/core@4.5.1 @gltf-transform/extensions@4.5.1 ktx2-encoder@0.6.0 sharp meshoptimizer >/dev/null
+          for g in build/blender/*_escena_${{ matrix.calidad }}.glb; do
+            out="build/ktx/$(basename "$g")"
+            # plan B: si algo falla con este archivo, se queda con sus texturas JPG originales
+            if node scripts/ktx2-glb.mjs "$g" "$out" && head -c 4 "$out" | grep -q glTF; then
+              ls -l "$g" "$out"; mv "$out" "$g"
+            else
+              echo "::warning::KTX2 falló en $g; se deja con JPG"
+            fi
+          done
+      - name: Comprimir el GLB con meshopt (geometría cuantizada y comprimida, ~2 a 3 veces menos peso)
+        run: |
+          mkdir -p build/comprimido
+          for g in build/blender/*_escena_${{ matrix.calidad }}.glb; do
+            out="build/comprimido/$(basename "$g")"
+            # la salida debe terminar en .glb: si no, gltf-transform escribe un .gltf con archivos aparte
+            npx --yes @gltf-transform/cli@4.5.1 meshopt "$g" "$out" --level high
+            head -c 4 "$out" | grep -q glTF || { echo "el resultado no es un GLB binario"; exit 1; }
+            ls -l "$g" "$out"
+            mv "$out" "$g"
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: glb-${{ matrix.mundo }}-${{ matrix.calidad }}

@@ -8,3 +8,8 @@ coverage/
 .env.*
 !.env.example
 build/
+__pycache__/
+test-results/
+playwright-report/
+www/
+*.zip

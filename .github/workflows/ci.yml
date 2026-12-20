@@ -65,24 +65,34 @@ jobs:
       - name: Sync project
         run: npx cap sync
 
-      - name: Recuperar la llave de firma
+      - name: Recuperar la llave de firma (caché)
         id: ks
         uses: actions/cache/restore@v4
         with:
           path: huellas-ks
           key: huellas-ks-v1
 
-      - name: Crear la llave de firma si no existe
+      - name: Preparar la llave de firma (secreto del repositorio si existe; si no, caché; si no, se crea)
         shell: bash
+        env:
+          KS_B64: ${{ secrets.HUELLAS_KS_B64 }}
+          KS_PASS_SECRET: ${{ secrets.HUELLAS_KS_PASS }}
         run: |
           mkdir -p huellas-ks
-          if [ ! -f huellas-ks/huellasvr.keystore ]; then
-            keytool -genkeypair -keystore huellas-ks/huellasvr.keystore -alias huellasvr -keyalg RSA -keysize 2048 -validity 36500 -storepass huellasvr-ci -keypass huellasvr-ci -dname "CN=Huellas VR, O=Atrapa Cuentos, C=CL"
+          PASS="${KS_PASS_SECRET:-huellasvr-ci}"
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > huellas-ks/huellasvr.keystore
+            echo "Llave tomada del secreto HUELLAS_KS_B64"
+          elif [ -f huellas-ks/huellasvr.keystore ]; then
+            echo "Llave tomada de la caché"
+          else
+            echo "::warning::No había llave guardada: se crea una nueva. El APK saldrá con otra firma y habrá que desinstalar la app anterior. Respáldala con el flujo 'Respaldar llave de firma'."
+            keytool -genkeypair -keystore huellas-ks/huellasvr.keystore -alias huellasvr -keyalg RSA -keysize 2048 -validity 36500 -storepass "$PASS" -keypass "$PASS" -dname "CN=Huellas VR, O=Atrapa Cuentos, C=CL"
           fi
           echo "HUELLAS_KEYSTORE=$(cygpath -m "$GITHUB_WORKSPACE")/huellas-ks/huellasvr.keystore" >> "$GITHUB_ENV"
-          echo "HUELLAS_KS_PASS=huellasvr-ci" >> "$GITHUB_ENV"
+          echo "HUELLAS_KS_PASS=$PASS" >> "$GITHUB_ENV"
 
-      - name: Guardar la llave de firma
+      - name: Guardar la llave de firma (caché)
         if: steps.ks.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:

@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@babylonjs/core": "9.37.1",
+    "@babylonjs/ktx2decoder": "9.37.1",
     "@babylonjs/loaders": "9.37.1",
     "@capacitor/android": "^9.2.0",
     "@capacitor/cli": "^9.2.0",
