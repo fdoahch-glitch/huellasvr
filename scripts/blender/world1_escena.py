@@ -510,7 +510,9 @@ def configurar_mundo(mundo, cfg):
     fg.set_roca_base(ROCAS.get(mundo, ROCAS["atacamatitan"]))
     wt.M.update(dir=d, nombre=nombre, bark=f"public/img/{pref}_bark.jpg", color=t["color"], sky=cfg["panorama"] if "panorama" in cfg and cfg["panorama"] else f"img/{mundo}_sky.jpg",
                 detalle=(det["d"], det["n"], tuple(det["mean"]), det["size"], det["size"] * 0.63),
-                tinte=tuple(1 + (v - 1) * 0.3 for v in pt), sol=(pos, col, sol["intensity"]))
+                tinte=tuple(1 + (v - 1) * 0.3 for v in pt), sol=(pos, col, sol["intensity"]),
+                foto=({"lum": t.get("photoLum") or 0.12, "sat": 1.0 if t.get("photoSat") is None else t["photoSat"],
+                       "bright": t.get("photoBright") or 1.0, "tint": tuple(pt)} if t.get("photo") else None))
     print("[mundo]", mundo, wt.M)
 
 

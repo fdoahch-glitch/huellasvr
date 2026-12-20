@@ -118,16 +118,83 @@ def material_terreno(obj):
     mul.inputs["Factor"].default_value = 0.8
     nt.links.new(base.outputs["Color"], mul.inputs["A"])
     nt.links.new(lim2.outputs["Vector"], mul.inputs["B"])
-    # Tinte "photo" del juego (photoTint 1.45/0.82/0.52, brillo 1.25 sobre luminancia 0.18), aproximado como multiplicación
-    tinte = nt.nodes.new("ShaderNodeMix")
-    tinte.data_type = "RGBA"
-    tinte.blend_type = "MULTIPLY"
-    tinte.inputs["Factor"].default_value = 1.0
-    tinte.inputs["B"].default_value = (*M["tinte"], 1)
-    nt.links.new(mul.outputs["Result"], tinte.inputs["A"])
+    foto = M.get("foto")
+    if foto:
+        # Modo "photo" del juego (shader del terreno de la versión web): el suelo cercano toma el color de la TEXTURA DE DETALLE
+        # (grava/hojarasca), con la luminancia del mapa de color, desaturado (photoSat), teñido (photoTint) y con brillo (photoBright).
+        # Antes solo se multiplicaba el mapa de color por el detalle y el suelo salía lavado/verdoso frente a la versión web.
+        def vm(op, a_, b_=None):
+            n_ = nt.nodes.new("ShaderNodeVectorMath")
+            n_.operation = op
+            nt.links.new(a_, n_.inputs[0])
+            if b_ is not None:
+                nt.links.new(b_, n_.inputs[1])
+            return n_
+        ph_raw = nt.nodes.new("ShaderNodeMix")
+        ph_raw.data_type = "RGBA"
+        ph_raw.inputs["Factor"].default_value = 0.5
+        nt.links.new(d1.outputs["Color"], ph_raw.inputs["A"])
+        nt.links.new(d2.outputs["Color"], ph_raw.inputs["B"])
+        bri_n = vm("SCALE", ph_raw.outputs["Result"])
+        bri_n.inputs[3].default_value = foto["bright"]
+        lb = nt.nodes.new("ShaderNodeRGBToBW")
+        nt.links.new(base.outputs["Color"], lb.inputs["Color"])
+        div_l = nt.nodes.new("ShaderNodeMath")
+        div_l.operation = "DIVIDE"
+        div_l.inputs[1].default_value = max(foto["lum"], 0.02)
+        nt.links.new(lb.outputs["Val"], div_l.inputs[0])
+        k_hi = nt.nodes.new("ShaderNodeMath")
+        k_hi.operation = "MINIMUM"
+        k_hi.inputs[1].default_value = 1.3
+        nt.links.new(div_l.outputs["Value"], k_hi.inputs[0])
+        k_lo = nt.nodes.new("ShaderNodeMath")
+        k_lo.operation = "MAXIMUM"
+        k_lo.inputs[1].default_value = 0.7
+        nt.links.new(k_hi.outputs["Value"], k_lo.inputs[0])
+        ph_l = nt.nodes.new("ShaderNodeVectorMath")
+        ph_l.operation = "SCALE"
+        nt.links.new(bri_n.outputs["Vector"], ph_l.inputs[0])
+        nt.links.new(k_lo.outputs["Value"], ph_l.inputs[3])
+        hs = nt.nodes.new("ShaderNodeHueSaturation")
+        hs.inputs["Saturation"].default_value = foto["sat"]
+        nt.links.new(ph_l.outputs["Vector"], hs.inputs["Color"])
+        tin = nt.nodes.new("ShaderNodeMix")
+        tin.data_type = "RGBA"
+        tin.blend_type = "MULTIPLY"
+        tin.inputs["Factor"].default_value = 1.0
+        tin.inputs["B"].default_value = (*foto["tint"], 1)
+        nt.links.new(hs.outputs["Color"], tin.inputs["A"])
+        # solo en lo que mira hacia arriba (en las laderas se queda el color del mapa)
+        geo = nt.nodes.new("ShaderNodeNewGeometry")
+        sep = nt.nodes.new("ShaderNodeSeparateXYZ")
+        nt.links.new(geo.outputs["Normal"], sep.inputs["Vector"])
+        arriba = nt.nodes.new("ShaderNodeMapRange")
+        arriba.inputs["From Min"].default_value = 0.55
+        arriba.inputs["From Max"].default_value = 0.92
+        arriba.inputs["To Max"].default_value = 0.92
+        arriba.clamp = True
+        # valor absoluto: la malla del terreno puede tener las caras al revés (espejo de ejes Babylon -> Blender)
+        absz = nt.nodes.new("ShaderNodeMath")
+        absz.operation = "ABSOLUTE"
+        nt.links.new(sep.outputs["Z"], absz.inputs[0])
+        nt.links.new(absz.outputs["Value"], arriba.inputs["Value"])
+        fin = nt.nodes.new("ShaderNodeMix")
+        fin.data_type = "RGBA"
+        nt.links.new(arriba.outputs["Result"], fin.inputs["Factor"])
+        nt.links.new(base.outputs["Color"], fin.inputs["A"])
+        nt.links.new(tin.outputs["Result"], fin.inputs["B"])
+        tinte_out = fin
+    else:
+        # Tinte "photo" aproximado como multiplicación (sin datos del modo photo)
+        tinte_out = nt.nodes.new("ShaderNodeMix")
+        tinte_out.data_type = "RGBA"
+        tinte_out.blend_type = "MULTIPLY"
+        tinte_out.inputs["Factor"].default_value = 1.0
+        tinte_out.inputs["B"].default_value = (*M["tinte"], 1)
+        nt.links.new(mul.outputs["Result"], tinte_out.inputs["A"])
     bri = nt.nodes.new("ShaderNodeBrightContrast")
     bri.inputs["Bright"].default_value = 0.0
-    nt.links.new(tinte.outputs["Result"], bri.inputs["Color"])
+    nt.links.new(tinte_out.outputs["Result"], bri.inputs["Color"])
     nt.links.new(bri.outputs["Color"], bsdf.inputs["Base Color"])
     mezcla_n = nt.nodes.new("ShaderNodeMix")
     mezcla_n.data_type = "RGBA"
