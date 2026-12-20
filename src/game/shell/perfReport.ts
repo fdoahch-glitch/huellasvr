@@ -1,0 +1,215 @@
+import type { AbstractMesh, BaseTexture } from "@babylonjs/core";
+import type { GameContext } from "../context";
+
+declare const __BUILD__: number;
+
+/** Mientras corre la prueba se quita el tope de cuadros por segundo para ver el costo real. */
+export const perfState = { sinTope: false };
+
+const esperar = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+const r1 = (n: number): number => Math.round(n * 10) / 10;
+
+interface Fase { nombre: string; fps: number; cpuMs: number; p95Ms: number; maxMs: number; ganancia?: number }
+
+/** Mide `ms` milisegundos: cuadros por segundo reales, tiempo de CPU en render() y estirones. */
+async function medir(ctx: GameContext, ms: number): Promise<Omit<Fase, "nombre">> {
+  const scene = ctx.scene;
+  const dts: number[] = [];
+  let cpu = 0, n = 0, t0 = 0, last = performance.now();
+  const a = scene.onBeforeRenderObservable.add(() => { t0 = performance.now(); });
+  const b = scene.onAfterRenderObservable.add(() => {
+    const t = performance.now();
+    cpu += t - t0; n++; dts.push(t - last); last = t;
+  });
+  await esperar(ms);
+  scene.onBeforeRenderObservable.remove(a);
+  scene.onAfterRenderObservable.remove(b);
+  dts.shift();
+  dts.sort((x, y) => x - y);
+  const med = dts.reduce((s, v) => s + v, 0) / Math.max(1, dts.length);
+  return { fps: r1(1000 / Math.max(1, med)), cpuMs: r1(cpu / Math.max(1, n)), p95Ms: r1(dts[Math.floor(dts.length * 0.95)] ?? 0), maxMs: r1(dts[dts.length - 1] ?? 0) };
+}
+
+function infoGPU(ctx: GameContext): Record<string, unknown> {
+  const gl = ctx.engine._gl as WebGL2RenderingContext;
+  const ext = gl.getExtension("WEBGL_debug_renderer_info");
+  return {
+    gpu: ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : "oculto",
+    fabricante: ext ? gl.getParameter(ext.UNMASKED_VENDOR_WEBGL) : "oculto",
+    version: gl.getParameter(gl.VERSION),
+    maxTextura: gl.getParameter(gl.MAX_TEXTURE_SIZE),
+    maxUnidadesTextura: gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS),
+    maxVectoresFragmento: gl.getParameter(gl.MAX_FRAGMENT_UNIFORM_VECTORS),
+    precisionAltaFragmento: (gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER, gl.HIGH_FLOAT)?.precision ?? 0) > 0,
+    temporizadorGPU: !!gl.getExtension("EXT_disjoint_timer_query_webgl2")
+  };
+}
+
+function escena(ctx: GameContext): Record<string, unknown> {
+  const s = ctx.scene;
+  const activos = s.getActiveMeshes();
+  let tris = 0;
+  const porMat: Record<string, { mallas: number; tris: number }> = {};
+  activos.forEach((m: AbstractMesh) => {
+    const t = (m.getTotalIndices?.() ?? 0) / 3;
+    tris += t;
+    const k = m.material?.name ?? "(sin material)";
+    (porMat[k] ??= { mallas: 0, tris: 0 }).mallas++;
+    porMat[k].tris += Math.round(t);
+  });
+  const texturas = s.textures
+    .map((t: BaseTexture) => {
+      const sz = t.getSize?.() ?? { width: 0, height: 0 };
+      const mb = (sz.width * sz.height * 4 * (t.noMipmap ? 1 : 1.33)) / 1048576;
+      return { nombre: (t.name ?? "").split("/").slice(-2).join("/").slice(0, 60), w: sz.width, h: sz.height, mb: r1(mb) };
+    })
+    .filter((t) => t.w > 0);
+  texturas.sort((a, b) => b.mb - a.mb);
+  const en = ctx.engine as unknown as { _drawCalls?: { current: number } };
+  return {
+    mallasTotal: s.meshes.length,
+    mallasActivas: activos.length,
+    trianguloActivos: Math.round(tris),
+    llamadasDibujo: en._drawCalls?.current ?? null,
+    materiales: s.materials.length,
+    texturasTotal: texturas.length,
+    memoriaTexturasMB: r1(texturas.reduce((a, t) => a + t.mb, 0)),
+    texturasMasPesadas: texturas.slice(0, 15),
+    materialesMasCostosos: Object.entries(porMat).sort((a, b) => b[1].tris - a[1].tris).slice(0, 15).map(([k, v]) => ({ material: k, ...v })),
+    dinosolos: ctx.dinos.length,
+    esqueletos: s.skeletons.length,
+    luces: s.lights.map((l) => l.name),
+    sombras: !!ctx.shadow.generator,
+    niebla: s.fogMode,
+    particulas: s.particleSystems.length
+  };
+}
+
+/** Corre la prueba completa (~45 s) y devuelve el informe. `progreso` recibe el texto de la fase actual. */
+export async function correrPrueba(ctx: GameContext, progreso: (t: string) => void): Promise<Record<string, unknown>> {
+  perfState.sinTope = true;
+  const s = ctx.scene, eng = ctx.engine;
+  const escalaOrig = eng.getHardwareScalingLevel();
+  const fases: Fase[] = [];
+  const cm = (re: RegExp): AbstractMesh[] => s.meshes.filter((m) => re.test(m.name) || re.test(m.material?.name ?? ""));
+  const sinMallas = (lista: AbstractMesh[]) => ({ off: () => lista.forEach((m) => m.setEnabled(false)), on: () => lista.forEach((m) => m.setEnabled(true)) });
+  const sg = ctx.shadow.generator;
+  const luzSombra = s.lights.filter((l) => l.getShadowGenerator?.());
+  const ip = s.imageProcessingConfiguration;
+  const pruebas: { nombre: string; off: () => void; on: () => void }[] = [
+    { nombre: "resolución 75%", off: () => eng.setHardwareScalingLevel(escalaOrig / 0.75), on: () => eng.setHardwareScalingLevel(escalaOrig) },
+    { nombre: "resolución 50%", off: () => eng.setHardwareScalingLevel(escalaOrig / 0.5), on: () => eng.setHardwareScalingLevel(escalaOrig) },
+    { nombre: "sin sombras", off: () => luzSombra.forEach((l) => { l.shadowEnabled = false; }), on: () => luzSombra.forEach((l) => { l.shadowEnabled = true; }) },
+    { nombre: "sin luz de entorno (IBL)", ...(() => { const e = s.environmentTexture; return { off: () => { s.environmentTexture = null; }, on: () => { s.environmentTexture = e; } }; })() },
+    { nombre: "sin niebla", ...(() => { const f = s.fogMode; return { off: () => { s.fogMode = 0; }, on: () => { s.fogMode = f; } }; })() },
+    { nombre: "sin tone mapping", ...(() => { const t = ip.toneMappingEnabled; return { off: () => { ip.toneMappingEnabled = false; }, on: () => { ip.toneMappingEnabled = t; } }; })() },
+    { nombre: "sin terreno", ...sinMallas(s.meshes.filter((m) => /terreno|terrain/i.test(m.name) && !/^fx:/.test(m.name))) },
+    { nombre: "sin árboles/hojas", ...sinMallas(cm(/^(hojas|corteza)$/)) },
+    { nombre: "sin rocas", ...sinMallas(cm(/^roca/)) },
+    { nombre: "sin montañas", ...sinMallas(cm(/^montanas$/)) },
+    { nombre: "sin agua", ...sinMallas(cm(/^agua|^ribbon/)) },
+    { nombre: "sin cielo y nubes", ...sinMallas(s.meshes.filter((m) => /sky|cloud|^ray|motes/i.test(m.name) || /sky|cloud|ray|motes/i.test(m.material?.name ?? ""))) },
+    { nombre: "sin dinosaurios", ...(() => { const r = ctx.dinos.map((d) => d.root); return { off: () => r.forEach((n) => n.setEnabled(false)), on: () => r.forEach((n) => n.setEnabled(true)) }; })() },
+    { nombre: "sin huellas/efectos", ...sinMallas(cm(/^fx:/)) }
+  ];
+  void sg;
+  progreso("Midiendo base (estático)…");
+  await esperar(1500);
+  const base = await medir(ctx, 5000);
+  fases.push({ nombre: "BASE", ...base });
+  for (const [i, p] of pruebas.entries()) {
+    progreso(`Prueba ${i + 1}/${pruebas.length}: ${p.nombre}…`);
+    p.off();
+    await esperar(600);
+    const m = await medir(ctx, 2500);
+    p.on();
+    await esperar(300);
+    fases.push({ nombre: p.nombre, ...m, ganancia: r1(m.fps - base.fps) });
+  }
+  eng.setHardwareScalingLevel(escalaOrig);
+  perfState.sinTope = false;
+  const nav = navigator as Navigator & { deviceMemory?: number; getBattery?: () => Promise<{ level: number; charging: boolean }> };
+  let bateria: unknown = null;
+  try { const b = await nav.getBattery?.(); if (b) bateria = { nivel: b.level, cargando: b.charging }; } catch { /* sin batería */ }
+  const mem = (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory;
+  const masCostosas = fases.filter((f) => f.ganancia !== undefined).sort((a, b) => (b.ganancia ?? 0) - (a.ganancia ?? 0)).slice(0, 5).map((f) => `${f.nombre}: +${f.ganancia} fps`);
+  return {
+    informe: "Huellas VR - prueba de rendimiento",
+    fecha: new Date().toISOString(),
+    version: typeof __BUILD__ === "number" ? __BUILD__ : 0,
+    mundo: ctx.worldKey,
+    calidad: ctx.quality.name,
+    resumen: { fpsBase: base.fps, cpuRenderMs: base.cpuMs, estirones95Ms: base.p95Ms, peorCuadroMs: base.maxMs, loQueMasPesa: masCostosas,
+      diagnostico: base.cpuMs > 1000 / base.fps * 0.7 ? "limitado por CPU (JavaScript/llamadas de dibujo)" : "limitado por GPU (relleno de píxeles, sombras o texturas)" },
+    dispositivo: {
+      userAgent: navigator.userAgent, nucleos: navigator.hardwareConcurrency, memoriaGB: nav.deviceMemory ?? null,
+      pantalla: `${screen.width}x${screen.height}`, dpr: window.devicePixelRatio,
+      renderizado: `${eng.getRenderWidth()}x${eng.getRenderHeight()}`, escalaHardware: r1(escalaOrig), bateria,
+      memoriaJSMB: mem ? r1(mem.usedJSHeapSize / 1048576) : null, gl: infoGPU(ctx)
+    },
+    fases,
+    escena: escena(ctx)
+  };
+}
+
+/** Entrega el informe: compartir como archivo, descarga directa o texto para copiar. */
+export async function entregar(informe: Record<string, unknown>): Promise<string> {
+  const texto = JSON.stringify(informe, null, 1);
+  const nombre = `huellas-rendimiento-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-")}.json`;
+  const archivo = new File([texto], nombre, { type: "application/json" });
+  const nav = navigator as Navigator & { canShare?: (d: unknown) => boolean };
+  try {
+    if (nav.canShare?.({ files: [archivo] })) { await navigator.share({ files: [archivo], title: "Informe Huellas VR" }); return "Compartido"; }
+  } catch { /* cae a descarga */ }
+  try {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(archivo);
+    a.download = nombre;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    return "Descargado en la carpeta Descargas (si no aparece, usa Copiar)";
+  } catch { return "No se pudo descargar: usa Copiar"; }
+}
+
+/** Ventana con la prueba: botón iniciar, progreso, resumen y botones Guardar/Copiar. */
+export function abrirPanelRendimiento(ctx: GameContext): void {
+  if (document.getElementById("perfPanel")) return;
+  const d = document.createElement("div");
+  d.id = "perfPanel";
+  d.style.cssText = "position:fixed;inset:0;z-index:99998;background:#000c;display:flex;align-items:center;justify-content:center;font-family:Georgia,serif";
+  d.innerHTML = `<div style="width:min(92vw,640px);max-height:88vh;overflow:auto;background:#2a1a10;border:3px solid #1b100a;border-radius:16px;padding:16px;color:#f3e3c0;text-align:center">
+    <h3 style="margin:0 0 8px">Probar rendimiento</h3>
+    <p id="pfTxt" style="margin:6px 0;font-size:14px">Dura unos 45 segundos. No muevas el celular ni toques la pantalla mientras mide.</p>
+    <pre id="pfRes" style="text-align:left;font-size:12px;white-space:pre-wrap;margin:8px 0"></pre>
+    <div id="pfBtns" style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
+      <button id="pfGo" style="padding:10px 16px;border-radius:10px;border:0;background:#e0a93b;font-weight:bold">Iniciar prueba</button>
+      <button id="pfCerrar" style="padding:10px 16px;border-radius:10px;border:0;background:#6b4a30;color:#f3e3c0">Cerrar</button>
+    </div></div>`;
+  document.body.appendChild(d);
+  const q = <T extends HTMLElement>(id: string): T => d.querySelector<T>("#" + id)!;
+  q("pfCerrar").onclick = () => d.remove();
+  q("pfGo").onclick = async () => {
+    q<HTMLButtonElement>("pfGo").disabled = true;
+    d.style.background = "#0006";
+    try {
+      const inf = await correrPrueba(ctx, (t) => { q("pfTxt").textContent = t; });
+      d.style.background = "#000c";
+      const r = inf.resumen as { fpsBase: number; cpuRenderMs: number; estirones95Ms: number; loQueMasPesa: string[]; diagnostico: string };
+      q("pfTxt").textContent = "Listo. Guarda el archivo y envíamelo.";
+      q("pfRes").textContent = `FPS base: ${r.fpsBase}\nCPU por cuadro: ${r.cpuRenderMs} ms\nEstirones (p95): ${r.estirones95Ms} ms\n${r.diagnostico}\n\nLo que más pesa:\n- ${r.loQueMasPesa.join("\n- ")}`;
+      q("pfBtns").innerHTML = `<button id="pfSave" style="padding:10px 16px;border-radius:10px;border:0;background:#e0a93b;font-weight:bold">Guardar archivo</button>
+        <button id="pfCopy" style="padding:10px 16px;border-radius:10px;border:0;background:#8a6a3a;color:#fff">Copiar texto</button>
+        <button id="pfCerrar2" style="padding:10px 16px;border-radius:10px;border:0;background:#6b4a30;color:#f3e3c0">Cerrar</button>`;
+      q("pfCerrar2").onclick = () => d.remove();
+      q("pfSave").onclick = async () => { q("pfTxt").textContent = await entregar(inf); };
+      q("pfCopy").onclick = async () => {
+        try { await navigator.clipboard.writeText(JSON.stringify(inf)); q("pfTxt").textContent = "Copiado. Pégalo en el chat."; }
+        catch { q("pfRes").textContent = JSON.stringify(inf); q("pfTxt").textContent = "Selecciona y copia este texto."; }
+      };
+    } catch (e) {
+      perfState.sinTope = false;
+      q("pfTxt").textContent = "Error en la prueba: " + String((e as Error)?.message ?? e);
+    }
+  };
+}

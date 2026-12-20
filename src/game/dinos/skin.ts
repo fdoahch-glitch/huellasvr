@@ -61,6 +61,9 @@ function detailTexture(scene: Scene, rep: number): RawTexture {
   return t;
 }
 
+/** En celular se usan solo las texturas originales del modelo: sin detalle extra ni 2K (menos GPU, menos memoria, sin riesgo de texturas en blanco). */
+const MOVIL = /Android|iPhone|iPad|Mobi/i.test(navigator.userAgent);
+
 export function skinContainer(ctx: GameContext, container: AssetContainer, src: string, len: number): void {
   if (new URLSearchParams(location.search).get("skin") === "0") return;
   try {
@@ -71,7 +74,7 @@ export function skinContainer(ctx: GameContext, container: AssetContainer, src: 
     for (const m of container.materials) {
       if (!(m instanceof PBRMaterial)) continue;
       for (const t of m.getActiveTextures()) t.anisotropicFilteringLevel = A;
-      if (m.albedoTexture) {
+      if (m.albedoTexture && !MOVIL) {
         const d = m.detailMap;
         d.texture = detailTexture(ctx.scene, rep);
         d.diffuseBlendLevel = 1;
@@ -79,7 +82,7 @@ export function skinContainer(ctx: GameContext, container: AssetContainer, src: 
         d.bumpLevel = q === "baja" ? 0 : 1;
         d.isEnabled = true;
       }
-      if (q !== "baja") upgrade2k(ctx, m, src, A);
+      if (q !== "baja" && !MOVIL) upgrade2k(ctx, m, src, A);
     }
   } catch (e) {
     console.warn("skin", e);

@@ -369,7 +369,7 @@ def roca(seed=1, subdiv=None, aplanada=0.75, rugosidad=0.18, estratos=True):
         v.co.z = max(v.co.z, mz * 0.55) - mz * 0.55
     zmax = max(v.co.z for v in bm.verts) or 1
     for f in bm.faces:
-        f.smooth = False
+        f.smooth = True
         for lp in f.loops:
             z = lp.vert.co.z / zmax
             banda = 0.86 + 0.14 * math.sin(z * 22 + noise.noise(lp.vert.co * 3) * 3) if estratos else 1

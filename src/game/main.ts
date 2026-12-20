@@ -1,4 +1,5 @@
 declare const __BUILD__: number;
+import { abrirPanelRendimiento, perfState } from "./shell/perfReport";
 import { irARemotoSiCorresponde } from "./shell/update";
 import "./shell/game.css";
 import { createContext, type DisposableContext } from "./createContext";
@@ -77,7 +78,7 @@ async function boot(): Promise<void> {
   });
   let ultimo = 0;
   ctx.engine.runRenderLoop(() => {
-    if (fpsMax > 0 && !isVisorActive()) {
+    if (fpsMax > 0 && !perfState.sinTope && !isVisorActive()) {
       const t = performance.now();
       if (t - ultimo < 1000 / fpsMax - 3) return;
       ultimo = t;
@@ -122,6 +123,7 @@ async function boot(): Promise<void> {
     const order = ["baja", "media", "alta"] as const;
     setQuality(order[(order.indexOf(ctx.quality.name) + 1) % 3]);
   });
+  byId("btnPerf").addEventListener("click", () => abrirPanelRendimiento(ctx));
   byId("btnVisor2").addEventListener("click", () => void enterVisor(ctx));
   byId("btnVisor").addEventListener("click", () => { hud.start(); void enterVisor(ctx); });
   byId("btnExplore").addEventListener("click", () => hud.start());

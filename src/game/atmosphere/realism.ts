@@ -7,6 +7,7 @@
   PBRMaterial,
   RenderTargetTexture,
   ShadowGenerator,
+  ColorCurves,
   StandardMaterial,
   Vector3,
   type AbstractMesh,
@@ -29,7 +30,12 @@ export async function setupRealism(ctx: GameContext): Promise<void> {
   ipc.toneMappingEnabled = true;
   ipc.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_ACES;
   ipc.exposure = EXPOSURE;
-  ipc.contrast = 1;
+  // Corrección de color barata (se calcula dentro del mismo shader): más contraste y color para que el paisaje se vea vivo
+  ipc.contrast = 1.16;
+  const cc = new ColorCurves();
+  cc.globalSaturation = 24;
+  ipc.colorCurves = cc;
+  ipc.colorCurvesEnabled = true;
   ipc.isEnabled = true;
   S.exposure = EXPOSURE;
 
