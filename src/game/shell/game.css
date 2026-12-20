@@ -140,3 +140,14 @@ button:active{transform:translateY(3px);box-shadow:inset 0 2px 0 #d9b98055,0 1px
 }
 body.hubnew #loader.hubmode{background:#0000}
 @media (max-aspect-ratio:1/1){#hubUI footer{margin-bottom:46px}}
+
+/* ===== Pantalla de inicio: logo grande sobre fondo café, barra de carga (igual en menú y mundos) ===== */
+#loader,#loader.hubmode{background:linear-gradient(#2f1f13,#3a261a 70%,#2b1b10);flex-direction:column;align-items:center;justify-content:center;gap:4vh;padding:16px 16px 6vh}
+#loader::before{display:none!important}
+#loader #loaderLogo,#loader.hubmode #loaderLogo{display:block;width:min(86vw,900px);max-height:52vh;object-fit:contain;filter:drop-shadow(0 10px 24px #0009)}
+#loader .card,#loader.hubmode .card,#loader:not(.hubmode) .card{width:min(76vw,500px);max-width:520px;background:#2a1a10!important;border:3px solid #1b100a;border-radius:18px;box-shadow:0 6px 0 #150c06,inset 0 2px 0 #4a3322;padding:16px 20px 10px;text-align:center}
+#loader .card h1,#loader .card .sub,#loader .card .tiny{display:none}
+#loader .bar{height:16px;border-radius:9px;background:#1c110a;border:3px solid #120a05}
+#loader .bar #barfill{background:repeating-linear-gradient(135deg,#e9b84c 0 10px,#b9812c 10px 20px)}
+#loader #loadtext{margin:10px 0 8px;font-size:.95rem}
+#loader #startbtns:not(.hidden){margin-top:12px}
