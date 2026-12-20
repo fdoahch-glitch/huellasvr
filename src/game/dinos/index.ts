@@ -132,15 +132,27 @@ export async function setupDinos(ctx: GameContext): Promise<void> {
   await Promise.all(loads);
 }
 
-/** Precalentamiento: compila shaders y sube texturas/geometrías mostrando todo un cuadro. */
+/**
+ * Precalentamiento durante la pantalla de carga: compila TODOS los shaders y sube a la GPU todas las texturas y mallas
+ * dibujando cuadros con cada malla forzada como visible (sin recorte por cámara ni por LOD), para que en juego no haya
+ * compilaciones ni subidas que provoquen tirones. El bucle de dibujo normal aún no corre en este momento.
+ */
 export async function warmUp(ctx: GameContext): Promise<void> {
   const dinos = systems.get(ctx) ?? [];
+  const sc = ctx.scene;
   for (const d of dinos) d.warmShow(true);
+  const forzadas = sc.meshes.filter((m) => !m.alwaysSelectAsActiveMesh);
+  for (const m of forzadas) m.alwaysSelectAsActiveMesh = true;
   try {
-    await ctx.scene.whenReadyAsync();
-    ctx.scene.render();
-    await new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
+    await sc.whenReadyAsync();
+    for (let i = 0; i < 3; i++) {
+      sc.render();
+      await new Promise<void>((r) => requestAnimationFrame(() => r()));
+    }
+    // espera a que la GPU termine lo subido (evita que el primer cuadro de juego pague esa cuenta)
+    try { (ctx.engine._gl as WebGL2RenderingContext).finish(); } catch { /* sin acceso directo */ }
   } finally {
+    for (const m of forzadas) m.alwaysSelectAsActiveMesh = false;
     for (const d of dinos) d.warmShow(false);
   }
 }

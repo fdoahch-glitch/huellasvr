@@ -189,9 +189,9 @@ def crear_prototipos():
         me.materials.append(hoj)
     P["roca"] = [fg.roca(s) for s in range(51, 57)]
     P["roca_peq"] = [fg.roca(s, subdiv=max(1, fg.Q["sr"] - 2)) for s in range(101, 105)]
-    P["roca_alta"] = [fg.roca(s, aplanada=1.0, rugosidad=0.22) for s in range(61, 64)]
+    P["roca_alta"] = [fg.roca(s, aplanada=1.0, rugosidad=0.26) for s in range(61, 64)]
     P["cerro"] = [fg.cerro(s) for s in (81, 82)]
-    P["guijarro"] = [fg.roca(s, subdiv=max(1, fg.Q["sr"] - 2), rugosidad=0.14, estratos=False) for s in range(71, 75)]
+    P["guijarro"] = [fg.roca(s, subdiv=max(1, fg.Q["sr"] - 2), rugosidad=0.16, estratos=False) for s in range(71, 75)]
     for k in ("roca", "roca_peq", "roca_alta", "guijarro", "cerro"):
         for me in P[k]:
             me.materials.append(roc)
@@ -218,16 +218,28 @@ def clasificar(clave):
         return "helecho"
     m = re.match(r"(?:inst:)?env(\d+)_", k)
     if m:
+        # Índices de 'assets' de la config del juego (iguales en los 5 mundos): 0 araucaria_adulta, 1 araucaria_joven,
+        # 2 fern_tripo, 3 fern_small, 4 pebble (excluida), 5 rock_07, 6 dead_tree_trunk_02, 7 rock_09, 8 fern_02, 9 rock_07 chica.
+        # Antes 0 y 1 (araucarias) se dibujaban como 'cerro' (rocas gigantes de 20 m) y los helechos como guijarros/rocas.
         e = int(m.group(1))
-        if e in (3, 8):
+        if e == 0:
+            return "araucaria_adulta"
+        if e == 1:
+            return "araucaria_joven"
+        if e in (2, 3, 8):
+            return "helecho"
+        if e == 7:
             return "guijarro"
-        if e in (0, 1):
-            return "cerro"
         if e in (5, 9):
-            return "roca_alta"
-        return "roca"
+            return "roca_alta" if e == 5 else "roca"
+        return None   # 4 (pebble) y 6 (tronco): no se modelan
     return None
 
+
+# Tamaño nativo (ancho máx., alto) en metros de los GLB de roca del juego, por índice de env (ver clasificar)
+ROCA_NATIVA = {5: (0.32, 0.144), 9: (0.32, 0.144), 7: (0.145, 0.033)}
+# Ancho medio de las mallas de roca de flora_gen.roca (alto = 1)
+ANCHO_MALLA = {"roca": 2.1, "roca_peq": 2.1, "roca_alta": 1.6, "guijarro": 2.1}
 
 DENSIDAD = {"alta": 1.0, "media": 0.7, "baja": 0.4}
 CAL = {"nombre": "alta"}
@@ -260,7 +272,16 @@ def colocar(P, datos):
             o = bpy.data.objects.new(f"{grupo}_{n.get(grupo, 0)}", me)
             o.location = (x, -z, y)
             o.rotation_euler = (0, 0, -ry + (i * 2.399))
-            o.scale = (sx, sx, sy) if grupo.startswith("roca") or grupo == "guijarro" else (sx, sx, sy)
+            esc = (sx, sx, sy)
+            me_env = re.match(r"(?:inst:)?env(\d+)_", clave.split("#")[0])
+            if me_env and int(me_env.group(1)) in ROCA_NATIVA:
+                # sx/sy son relativos al GLB original (rock_07 mide 0.32 m, rock_09 0.15 m): se pasan a metros reales y
+                # luego al tamaño de la malla de Blender. Antes se usaban tal cual y salían rocas de 2 a 5 m (gigantes).
+                base, alto_nat = ROCA_NATIVA[int(me_env.group(1))]
+                ancho_m = min(sx * base, 2.2)
+                alto_m = min(max(sy * alto_nat, 0.35 * ancho_m), 1.6)   # nunca planas como lajas: más redondeadas
+                esc = (ancho_m / ANCHO_MALLA[grupo_p], ancho_m / ANCHO_MALLA[grupo_p], alto_m)
+            o.scale = esc
             col.objects.link(o)
             n[grupo] = n.get(grupo, 0) + 1
     return n

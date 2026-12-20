@@ -37,6 +37,7 @@ export async function setupBlenderWorld(ctx: GameContext): Promise<void> {
   }
 
   // Mismos ajustes de niebla que los originales: las montañas no se ven afectadas por la niebla (mountains.ts).
+  let rocaBump: Texture | undefined;
   for (const mat of container.materials) {
     if (!(mat instanceof PBRMaterial)) continue;
     if (mat.name === "montanas") mat.fogEnabled = false;
@@ -51,6 +52,15 @@ export async function setupBlenderWorld(ctx: GameContext): Promise<void> {
       mat.environmentIntensity = 1.6;
       mat.indexOfRefraction = 1.33;
       mat.backFaceCulling = false;
+    }
+    if (/^roca/.test(mat.name)) {
+      // Detalle de la roca con un normal map (grano y grietas) en vez de polígonos: la malla es redonda y suave,
+      // y los bordes se ven bien de cerca. Reutiliza una textura de 1024 que el juego ya tiene (no sube la memoria).
+      rocaBump ??= new Texture(ctx.asset("img/tx_stones_n.jpg"), ctx.scene);
+      mat.bumpTexture = rocaBump;
+      rocaBump.level = 0.9;
+      mat.roughness = 0.92;
+      mat.metallic = 0;
     }
     if (esMovil()) mat.maxSimultaneousLights = 2;
     if (mat.name === "terreno_tolar_export") {

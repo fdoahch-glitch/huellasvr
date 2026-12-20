@@ -15,7 +15,7 @@ from mathutils import Vector, noise
 
 CALIDADES = {
     #          anillos lados spray hojas pisos frondas pares tallos hojarb subdiv_roca subdiv_cerro
-    "alta": dict(anillos=26, lados=10, spray=7, hojas=1.0, esc=1.0, pisos=1.0, frondas=15, pares=17, tallos=15, hojarb=13, sr=4, sc=5),
+    "alta": dict(anillos=26, lados=10, spray=7, hojas=1.0, esc=1.0, pisos=1.0, frondas=15, pares=17, tallos=15, hojarb=13, sr=3, sc=5),
     "media": dict(anillos=16, lados=7, spray=4, hojas=0.55, esc=1.35, pisos=0.8, frondas=11, pares=11, tallos=10, hojarb=8, sr=3, sc=4),
     "baja": dict(anillos=9, lados=5, spray=3, hojas=0.28, esc=2.0, pisos=0.6, frondas=8, pares=7, tallos=6, hojarb=5, sr=2, sc=3),
 }
@@ -339,12 +339,23 @@ def _cortes(rng, n, radio):
     out = []
     for _ in range(n):
         v = Vector((rng.gauss(0, 1), rng.gauss(0, 1), rng.gauss(0, 1) * 0.8)).normalized()
-        out.append((v, radio * rng.uniform(0.62, 0.9)))
+        out.append((v, radio * rng.uniform(0.78, 0.95)))
     return out
 
 
-def roca(seed=1, subdiv=None, aplanada=0.75, rugosidad=0.18, estratos=True):
-    """Roca de arenisca roja angulosa: icosfera recortada por planos de fractura, ruido fino y bandas horizontales."""
+def _uv_caja(lp, face_normal, p, escala=1.6):
+    """UV por proyección de caja (según el eje dominante de la cara): sin estirar los costados, para que el normal map de la roca se vea bien."""
+    ax, ay, az = abs(face_normal.x), abs(face_normal.y), abs(face_normal.z)
+    if az >= ax and az >= ay:
+        return (p.x * escala, p.y * escala)
+    if ax >= ay:
+        return (p.y * escala, p.z * escala)
+    return (p.x * escala, p.z * escala)
+
+
+def roca(seed=1, subdiv=None, aplanada=0.75, rugosidad=0.24, estratos=True):
+    """Roca redondeada: icosfera con pocos cortes suaves, relieve de baja frecuencia y alisado, con normales suaves.
+    El detalle fino (grietas, grano) lo pone el normal map en el juego, no los polígonos."""
     rng = random.Random(seed)
     bm = bmesh.new()
     subdiv = subdiv if subdiv is not None else Q["sr"]
@@ -352,43 +363,45 @@ def roca(seed=1, subdiv=None, aplanada=0.75, rugosidad=0.18, estratos=True):
     luv, lc = _capas(bm)
     off = Vector((rng.uniform(0, 50), rng.uniform(0, 50), rng.uniform(0, 50)))
     sx, sy = rng.uniform(0.85, 1.3), rng.uniform(0.85, 1.3)
-    cortes = _cortes(rng, rng.randint(7, 10), 0.5)
+    cortes = _cortes(rng, rng.randint(3, 5), 0.5)
     for v in bm.verts:
         p = v.co.copy()
         for nrm, d in cortes:
             dist = p.dot(nrm)
             if dist > d:
-                p -= nrm * (dist - d)
-        n1 = noise.noise(p * 2.6 + off)
-        n2 = noise.noise(p * 9.0 + off) * 0.3
-        n3 = noise.noise(p * 21.0 + off) * 0.12 if subdiv >= 3 else 0
-        d_ = 1 + (n1 * 0.5 + n2 + n3) * rugosidad
+                p -= nrm * (dist - d) * 0.6      # corte parcial: aplana sin dejar aristas vivas
+        n1 = noise.noise(p * 2.2 + off)
+        n2 = noise.noise(p * 5.0 + off) * 0.18
+        d_ = 1 + (n1 * 0.5 + n2) * rugosidad
         v.co = Vector((p.x * sx * d_, p.y * sy * d_, p.z * aplanada * d_))
+    # alisado: redondea los pliegues que dejaron los cortes y el ruido
+    for _ in range(2):
+        bmesh.ops.smooth_vert(bm, verts=bm.verts, factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
     mz = min(v.co.z for v in bm.verts)
     for v in bm.verts:
         v.co.z = max(v.co.z, mz * 0.55) - mz * 0.55
+    bm.normal_update()
     zmax = max(v.co.z for v in bm.verts) or 1
     for f in bm.faces:
         f.smooth = True
         for lp in f.loops:
             z = lp.vert.co.z / zmax
-            banda = 0.86 + 0.14 * math.sin(z * 22 + noise.noise(lp.vert.co * 3) * 3) if estratos else 1
-            alt = 0.72 + 0.4 * z
-            k = banda * alt * (1 + rng.uniform(-0.05, 0.05))
+            banda = 0.9 + 0.1 * math.sin(z * 14 + noise.noise(lp.vert.co * 3) * 2) if estratos else 1
+            alt = 0.78 + 0.34 * z
+            k = banda * alt * (1 + rng.uniform(-0.03, 0.03))
             pc = lp.vert.co
-            # grietas oscuras, manchas de líquen en las caras que miran arriba, polvo en la base y variación de tono entre zonas
-            grieta = 0.5 + 0.5 * min(1.0, abs(noise.noise(pc * 5.5 + off)) / 0.05)
-            zona = 0.9 + 0.2 * noise.noise(pc * 1.7 + off * 0.5)
-            col = [ROCA_BASE[0] * k * grieta * zona, ROCA_BASE[1] * k * grieta * zona, ROCA_BASE[2] * k * grieta * zona]
-            if f.normal.z > 0.35 and noise.noise(pc * 3.2 + off * 2) > 0.12:
-                m = min(0.65, (noise.noise(pc * 3.2 + off * 2) - 0.12) * 2.2)
+            # variación de tono suave, manchas de líquen en lo que mira arriba y polvo en la base
+            zona = 0.92 + 0.16 * noise.noise(pc * 1.7 + off * 0.5)
+            col = [ROCA_BASE[0] * k * zona, ROCA_BASE[1] * k * zona, ROCA_BASE[2] * k * zona]
+            if lp.vert.normal.z > 0.35 and noise.noise(pc * 3.2 + off * 2) > 0.12:
+                m = min(0.6, (noise.noise(pc * 3.2 + off * 2) - 0.12) * 2.0)
                 liq = (0.20 * k, 0.24 * k, 0.07 * k)
                 col = [col[i] * (1 - m) + liq[i] * m for i in range(3)]
             if z < 0.14:
-                m = (0.14 - z) / 0.14 * 0.45
+                m = (0.14 - z) / 0.14 * 0.4
                 col = [col[i] * (1 - m) + (0.30, 0.20, 0.13)[i] * m for i in range(3)]
             lp[lc] = (col[0], col[1], col[2], 1)
-            lp[luv].uv = (lp.vert.co.x * 2, lp.vert.co.y * 2)
+            lp[luv].uv = _uv_caja(lp, lp.vert.normal, lp.vert.co)
     h = max(v.co.z for v in bm.verts)
     for v in bm.verts:
         v.co *= 1.0 / h

@@ -3657,17 +3657,17 @@
    "panorama": "img/aysen_sky.jpg",
    "panoRot": 23,
    "fog": {
-    "color": "#9da2a2",
+    "color": "#a9b2b0",
     "density": 0.006
    },
    "hemi": {
     "color": "#d6d8d4",
-    "ground": "#55584e",
-    "intensity": 0.9
+    "ground": "#6b6d52",
+    "intensity": 1.0
    },
    "sun": {
     "color": "#f4ead6",
-    "intensity": 0.75,
+    "intensity": 0.95,
     "pos": "30 30 -20"
    },
    "ground": {
