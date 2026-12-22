@@ -9,8 +9,18 @@ const IPD = 0.064;
 const ROTATE_HTML = '<div><div class="phone">📱</div><p>Gira el celular en horizontal<br>y colócalo en el visor</p></div>';
 const EXIT_HTML = "Toca 3 veces la pantalla para salir del visor";
 
-/** Tope de píxeles adaptable: baja solo si el equipo no sostiene los cuadros por segundo (nunca bajo 720p). */
-export const adapt = { cap: /Android|iPhone|iPad|Mobi/i.test(navigator.userAgent) ? 1600 * 900 : 1920 * 1080 };
+/** Tope de píxeles adaptable: baja solo si el equipo no sostiene los cuadros por segundo y sube cuando hay holgura. */
+const MOVIL = /Android|iPhone|iPad|Mobi/i.test(navigator.userAgent);
+/**
+ * `cap`: píxeles que se dibujan ahora. `max`: techo al que puede subir. `min`: suelo.
+ * En celular se empieza en ~1 MP (un celular con pantalla de densidad 2,75 pedía 1,44 MP de entrada, 4 veces más que "media")
+ * y el gobernador de perf.ts sube o baja según los cuadros reales.
+ */
+export const adapt = {
+  cap: MOVIL ? 1_000_000 : 1920 * 1080,
+  max: MOVIL ? 1600 * 900 : 1920 * 1080,
+  min: MOVIL ? 560_000 : 1280 * 720
+};
 
 /** Tope de píxeles en modo visor (por defecto 720p en total); ?vr=1080 / 900 / 720 / 540. */
 export function visorPixelBudget(): number {

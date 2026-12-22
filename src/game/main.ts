@@ -1,7 +1,7 @@
 declare const __BUILD__: number;
 import { abrirPanelRendimiento, perfState } from "./shell/perfReport";
 import { irARemotoSiCorresponde } from "./shell/update";
-import { fpsMaximo } from "./shell/ajustes";
+import { cuadrosPorDibujo, fpsMaximo, medirRefresco, pantalla } from "./shell/ajustes";
 import { medidorDe } from "./shell/instrument";
 import "./shell/game.css";
 import { createContext, type DisposableContext } from "./createContext";
@@ -34,6 +34,7 @@ export function goWorld(key: string | null): void {
 }
 
 async function boot(): Promise<void> {
+  await medirRefresco();   // ~0,5 s antes de cargar: así el ritmo de cuadros se ajusta a la pantalla (60, 90, 120 Hz)
   const ctx: DisposableContext = createContext(canvas, worldKey) as DisposableContext;
   // Si la GPU del celular pierde el contexto (memoria/tiempo), baja un nivel de calidad y recarga sola, una sola vez.
   canvas.addEventListener("webglcontextlost", (e) => {
@@ -90,9 +91,14 @@ async function boot(): Promise<void> {
     ctx.engine.runRenderLoop(() => {
       const fpsMax = fpsMaximo();   // se lee en cada cuadro: el panel de rendimiento lo puede cambiar sin recargar
       if (fpsMax > 0 && !perfState.sinTope && !isVisorActive()) {
-        const t = performance.now();
-        if (t - ultimo < 1000 / fpsMax - 3) return;
-        ultimo = t;
+        // Se frena solo si el refresco de la pantalla es múltiplo del tope (120 Hz → 1 de cada 2). En 60 y 90 Hz no se frena:
+        // frenar a ojo en 90 Hz dejaba el juego a 45 fps aunque el equipo pudiera más.
+        const n = cuadrosPorDibujo(fpsMax);
+        if (n > 1) {
+          const t = performance.now();
+          if (t - ultimo < ((n - 0.5) * 1000) / pantalla.hz) return;
+          ultimo = t;
+        }
       }
       ctx.scene.render();
     });

@@ -1,24 +1,34 @@
-import type { AbstractMesh, BaseTexture } from "@babylonjs/core";
+import { EngineInstrumentation, type AbstractMesh, type BaseTexture } from "@babylonjs/core";
 import { medidorDe } from "./instrument";
 import type { GameContext } from "../context";
 import { setQuality } from "../atmosphere/quality";
-import { guardarFps, leerFps, recomendar, type FpsElegido, type Recomendacion } from "./ajustes";
+import { adapt } from "../controls/stereo";
+import { guardarFps, leerFps, pantalla, recomendar, type FpsElegido, type Recomendacion } from "./ajustes";
 
 declare const __BUILD__: number;
 
 /** Mientras corre la prueba se quita el tope de cuadros por segundo para ver el costo real. */
-export const perfState = { sinTope: false };
+export const perfState = {
+  sinTope: false,
+  /** Estado del gobernador de resolución (controls/perf.ts): píxeles actuales, fps de la última ventana, modo ligero y límite detectado. */
+  gobierno: { cap: 0, fps: 0, lite: false, limite: null as null | "cpu" | "gpu" }
+};
 
 const esperar = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 const r1 = (n: number): number => Math.round(n * 10) / 10;
 
-interface Fase { nombre: string; fps: number; cpuMs: number; p95Ms: number; maxMs: number; ganancia?: number }
+interface Fase { nombre: string; fps: number; cpuMs: number; gpuMs: number | null; p95Ms: number; maxMs: number; ganancia?: number }
 
 /** Mide `ms` milisegundos: cuadros por segundo reales, tiempo de CPU en render() y estirones. */
 export async function medir(ctx: GameContext, ms: number): Promise<Omit<Fase, "nombre">> {
   const scene = ctx.scene;
   const dts: number[] = [];
   let cpu = 0, n = 0, t0 = 0, last = performance.now();
+  // Tiempo de GPU real por cuadro (consulta de temporizador): decide si el cuello es la GPU o la CPU. Solo donde el navegador lo expone.
+  let gpuInst: EngineInstrumentation | null = null;
+  try {
+    if (ctx.engine.getCaps().timerQuery) { gpuInst = new EngineInstrumentation(ctx.engine); gpuInst.captureGPUFrameTime = true; }
+  } catch { gpuInst = null; }
   const a = scene.onBeforeRenderObservable.add(() => { t0 = performance.now(); });
   const b = scene.onAfterRenderObservable.add(() => {
     const t = performance.now();
@@ -27,10 +37,12 @@ export async function medir(ctx: GameContext, ms: number): Promise<Omit<Fase, "n
   await esperar(ms);
   scene.onBeforeRenderObservable.remove(a);
   scene.onAfterRenderObservable.remove(b);
+  const gpuMs = gpuInst && gpuInst.gpuFrameTimeCounter.count > 3 ? r1(gpuInst.gpuFrameTimeCounter.average * 1e-6) : null;
+  gpuInst?.dispose();
   dts.shift();
   dts.sort((x, y) => x - y);
   const med = dts.reduce((s, v) => s + v, 0) / Math.max(1, dts.length);
-  return { fps: r1(1000 / Math.max(1, med)), cpuMs: r1(cpu / Math.max(1, n)), p95Ms: r1(dts[Math.floor(dts.length * 0.95)] ?? 0), maxMs: r1(dts[dts.length - 1] ?? 0) };
+  return { fps: r1(1000 / Math.max(1, med)), cpuMs: r1(cpu / Math.max(1, n)), gpuMs, p95Ms: r1(dts[Math.floor(dts.length * 0.95)] ?? 0), maxMs: r1(dts[dts.length - 1] ?? 0) };
 }
 
 function infoGPU(ctx: GameContext): Record<string, unknown> {
@@ -156,7 +168,11 @@ export async function correrPrueba(ctx: GameContext, progreso: (t: string) => vo
     mundo: ctx.worldKey,
     calidad: ctx.quality.name,
     resumen: { fpsBase: base.fps, cpuRenderMs: base.cpuMs, estirones95Ms: base.p95Ms, peorCuadroMs: base.maxMs, loQueMasPesa: masCostosas,
-      diagnostico: base.cpuMs > 1000 / base.fps * 0.7 ? "limitado por CPU (JavaScript/llamadas de dibujo)" : "limitado por GPU (relleno de píxeles, sombras o texturas)" },
+      gpuMs: base.gpuMs,
+      diagnostico: base.gpuMs !== null
+        ? (base.gpuMs > base.cpuMs ? `limitado por GPU (${base.gpuMs} ms de GPU contra ${base.cpuMs} ms de CPU)` : `limitado por CPU (${base.cpuMs} ms de CPU contra ${base.gpuMs} ms de GPU)`)
+        : (base.cpuMs > 1000 / base.fps * 0.7 ? "limitado por CPU (JavaScript/llamadas de dibujo)" : "limitado por GPU (relleno de píxeles, sombras o texturas)") },
+    gobernador: { ...perfState.gobierno, pixelesMax: adapt.max, pixelesMin: adapt.min, refrescoHz: pantalla.hz },
     dispositivo: {
       userAgent: navigator.userAgent, nucleos: navigator.hardwareConcurrency, memoriaGB: nav.deviceMemory ?? null,
       pantalla: `${screen.width}x${screen.height}`, dpr: window.devicePixelRatio,
@@ -247,7 +263,7 @@ export function abrirPanelRendimiento(ctx: GameContext): void {
       d.style.background = "#000c";
       const r = inf.resumen as { fpsBase: number; cpuRenderMs: number; estirones95Ms: number; loQueMasPesa: string[]; diagnostico: string };
       q("pfTxt").textContent = "Listo. Guarda el archivo y envíamelo.";
-      q("pfRes").textContent = `FPS base: ${r.fpsBase}\nCPU por cuadro: ${r.cpuRenderMs} ms\nEstirones (p95): ${r.estirones95Ms} ms\n${r.diagnostico}\n\nLo que más pesa:\n- ${r.loQueMasPesa.join("\n- ")}`;
+      q("pfRes").textContent = `FPS base: ${r.fpsBase}\nCPU por cuadro: ${r.cpuRenderMs} ms${(inf.resumen as { gpuMs: number | null }).gpuMs !== null ? `\nGPU por cuadro: ${(inf.resumen as { gpuMs: number }).gpuMs} ms` : ""}\nEstirones (p95): ${r.estirones95Ms} ms\n${r.diagnostico}\n\nLo que más pesa:\n- ${r.loQueMasPesa.join("\n- ")}`;
       q("pfBtns").innerHTML = `<button id="pfSave" style="padding:10px 16px;border-radius:10px;border:0;background:#e0a93b;font-weight:bold">Guardar archivo</button>
         <button id="pfCopy" style="padding:10px 16px;border-radius:10px;border:0;background:#8a6a3a;color:#fff">Copiar texto</button>
         <button id="pfCerrar2" style="padding:10px 16px;border-radius:10px;border:0;background:#6b4a30;color:#f3e3c0">Cerrar</button>`;
