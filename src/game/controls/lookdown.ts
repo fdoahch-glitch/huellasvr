@@ -50,6 +50,7 @@ export async function setupLookDown(ctx: GameContext): Promise<void> {
   /* ---------- Panel 3D (modo visor) ---------- */
   const root = new TransformNode("lookDownRoot", ctx.scene);
   root.setEnabled(false);
+  root.scaling.x = -1;   // el plano se ve por su cara trasera desde este lado: se espeja para que el texto salga derecho
   const PW = 0.28, PH = 0.12, GAP = 0.02;
   interface Btn3 { d: BtnDef; mesh: Mesh; tex: DynamicTexture; hover: boolean }
   const btns3: Btn3[] = [];
@@ -81,7 +82,8 @@ export async function setupLookDown(ctx: GameContext): Promise<void> {
     tex.hasAlpha = true;
     const mat = new StandardMaterial("ld-mat-" + d.id, ctx.scene);
     mat.disableLighting = true; mat.fogEnabled = false; mat.backFaceCulling = false;
-    mat.emissiveColor = Color3.White(); mat.diffuseColor = Color3.Black(); mat.specularColor = Color3.Black();
+    // el emisivo se SUMA a la textura: con blanco todo el botón salía blanco
+    mat.emissiveColor = Color3.Black(); mat.diffuseColor = Color3.Black(); mat.specularColor = Color3.Black();
     mat.emissiveTexture = tex; mat.opacityTexture = tex;
     mesh.material = mat;
     mesh.isPickable = false;
@@ -105,10 +107,11 @@ export async function setupLookDown(ctx: GameContext): Promise<void> {
 
   /* ---------- Lógica de mostrar / ocultar ---------- */
   const o = new Vector3(), f = new Vector3(), at = new Vector3();
-  let shown = false;
+  let shown = false, lastFx = 0, lastFz = -1;
   ctx.onFrame(() => {
     eyePos(ctx, o);
     forward3(ctx, f);
+    if (!shown && Math.hypot(f.x, f.z) > 0.15) { lastFx = f.x; lastFz = f.z; }
     const down = shown ? f.y < HIDE_Y : f.y < SHOW_Y;
     if (down !== shown) {
       shown = down;
@@ -116,10 +119,13 @@ export async function setupLookDown(ctx: GameContext): Promise<void> {
         paintDom();
         for (const b of btns3) paint3(b);
         // ancla el panel 3D en el suelo delante de la mirada, de cara al jugador
-        const fx = f.x, fz = f.z, l = Math.hypot(fx, fz) || 1;
-        at.set(o.x + (fx / l) * 0.85, o.y - 0.75, o.z + (fz / l) * 0.85);
+        // mirando casi vertical la parte horizontal es ~0: se usa la última dirección válida
+        if (Math.hypot(f.x, f.z) > 0.15) { lastFx = f.x; lastFz = f.z; }
+        const fx = lastFx, fz = lastFz, l = Math.hypot(fx, fz) || 1;
+        at.set(o.x + (fx / l) * 0.6, o.y - 0.8, o.z + (fz / l) * 0.6);
         root.position.copyFrom(at);
-        root.lookAt(new Vector3(at.x * 2 - o.x, at.y * 2 - o.y, at.z * 2 - o.z));
+        // panel tumbado en el suelo y inclinado hacia el jugador: el texto se lee derecho mirando hacia abajo
+        root.rotation.set(Math.atan2(0.8, 0.6), Math.atan2(fx, fz), 0);
       }
     }
     const stereo = st.stereo;
