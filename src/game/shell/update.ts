@@ -25,6 +25,12 @@ export function irARemotoSiCorresponde(): boolean {
   return false;
 }
 
+/** Borra Service Workers y cachés viejos (guardaban modelos e imágenes de versiones anteriores). */
+async function limpiarCaches(): Promise<void> {
+  try { for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); } catch { /* sin service worker */ }
+  try { for (const k of await caches.keys()) await caches.delete(k); } catch { /* sin caché */ }
+}
+
 /** Botón Actualizar: compara la versión instalada con la publicada y, si hay una nueva, la carga dentro del juego. */
 export async function actualizarApp(estado: (t: string) => void): Promise<void> {
   try {
@@ -33,10 +39,10 @@ export async function actualizarApp(estado: (t: string) => void): Promise<void> 
     if (!r.ok) throw new Error(String(r.status));
     const remoto = (await r.json() as { build?: number }).build ?? 0;
     const actual = typeof __BUILD__ === "number" ? __BUILD__ : 0;
-    if (remoto <= actual && enRemoto()) { estado("Ya tienes la última versión"); return; }
+    await limpiarCaches();
+    if (remoto <= actual && enRemoto()) { estado("Ya tienes la última versión (compilación " + actual + ")"); return; }
     estado("Actualizando…");
     if (enRemoto()) {
-      try { for (const k of await caches.keys()) await caches.delete(k); } catch { /* sin caché */ }
       location.href = REMOTO + "?app=1&v=" + remoto;
       return;
     }
