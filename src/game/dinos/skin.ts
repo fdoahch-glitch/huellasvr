@@ -1,5 +1,6 @@
-import { EquiRectangularCubeTexture, PBRMaterial, type AssetContainer, type BaseTexture } from "@babylonjs/core";
+import { Color3, EquiRectangularCubeTexture, PBRMaterial, type AssetContainer, type BaseTexture } from "@babylonjs/core";
 import type { GameContext } from "../context";
+import { tinteLuz } from "../atmosphere/paletas";
 
 /* ---------- Piel de dinosaurio ----------
    La piel (escamas, arrugas y color según el hábitat de cada especie) ya viene horneada dentro de cada GLB:
@@ -28,6 +29,23 @@ function entornoDinos(ctx: GameContext): BaseTexture | null {
   return t;
 }
 
+/* Tinte de la piel por la luz del lugar: el albedo de cada piel se multiplica por un color casi blanco que toma un 25 % del color
+   del sol y del cielo del mundo y de la hora (cálido en Atacama y al atardecer, azulado de noche y en Aysén). Es un uniforme que
+   ya existe (albedoColor): no hay shader, textura ni pasada nueva. ?tinte=0 lo apaga. */
+interface PielTinte { m: PBRMaterial; base: Color3 }
+const pielesPorEscena = new WeakMap<object, PielTinte[]>();
+const tmpTinte = { r: 1, g: 1, b: 1 };
+let ultimoTinte = { r: -1, g: -1, b: -1 };
+
+export function actualizarTinteDinos(ctx: GameContext, sol: Color3, hemi: Color3): void {
+  const lista = pielesPorEscena.get(ctx.scene);
+  if (!lista || !lista.length) return;
+  tinteLuz(sol, hemi, 0.25, tmpTinte);
+  if (Math.abs(tmpTinte.r - ultimoTinte.r) + Math.abs(tmpTinte.g - ultimoTinte.g) + Math.abs(tmpTinte.b - ultimoTinte.b) < 0.002) return;
+  ultimoTinte = { ...tmpTinte };
+  for (const p of lista) p.m.albedoColor.set(p.base.r * tmpTinte.r, p.base.g * tmpTinte.g, p.base.b * tmpTinte.b);
+}
+
 export function skinContainer(ctx: GameContext, container: AssetContainer, _src: string, _len: number): void {
   if (new URLSearchParams(location.search).get("skin") === "0") return;
   try {
@@ -36,6 +54,12 @@ export function skinContainer(ctx: GameContext, container: AssetContainer, _src:
     const A = Math.max(1, Math.min(max, q === "baja" ? 4 : q === "media" ? 8 : 16));
     for (const m of container.materials) {
       if (!(m instanceof PBRMaterial)) continue;
+      if (new URLSearchParams(location.search).get("tinte") !== "0") {
+        let l = pielesPorEscena.get(ctx.scene);
+        if (!l) { l = []; pielesPorEscena.set(ctx.scene, l); }
+        ultimoTinte = { r: -1, g: -1, b: -1 };
+        l.push({ m, base: m.albedoColor.clone() });
+      }
       for (const t of m.getActiveTextures()) t.anisotropicFilteringLevel = A;
       const env = entornoDinos(ctx);
       if (env) { m.reflectionTexture = env; m.environmentIntensity = 0.45; }

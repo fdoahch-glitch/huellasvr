@@ -2,6 +2,7 @@ import { LoadAssetContainerAsync, Mesh, MeshoptCompression, PBRMaterial, Texture
 import "@babylonjs/loaders/glTF";
 import type { GameContext } from "../context";
 import { prepararKtx2 } from "./ktx2";
+import { arteActivo, hornearTerreno, variarFlora } from "./arte";
 
 /** Prefijo del GLB generado por scripts/blender/world1_escena.py para cada mundo. */
 const ARCHIVO: Record<string, string> = { atacamatitan: "tolar" };
@@ -79,6 +80,12 @@ export async function setupBlenderWorld(ctx: GameContext): Promise<void> {
     }
   }
 
+  // Arte horneado (sin costo de GPU): variación por instancia de la flora y las rocas, antes de congelar las matrices
+  const arte = arteActivo();
+  if (arte) {
+    try { console.info("arte flora", variarFlora(ctx, container)); } catch (e) { console.warn("arte: flora", e); }
+  }
+
   const gen = ctx.shadow.generator;
   for (const m of container.meshes as AbstractMesh[]) {
     if (!(m instanceof Mesh) || m.getTotalVertices() === 0) continue;
@@ -97,6 +104,15 @@ export async function setupBlenderWorld(ctx: GameContext): Promise<void> {
     }
     m.freezeWorldMatrix();
     m.doNotSyncBoundingInfo = true;
+  }
+  if (arte) {
+    try {
+      const terreno = container.meshes.find((m): m is Mesh => m instanceof Mesh && /terreno/i.test(m.name) && m.getTotalVertices() > 0);
+      const agua = container.meshes.find((m) => m.material && /^agua/i.test(m.material.name) && m.getTotalVertices() > 0);
+      let aguaY: number | null = null;
+      if (agua) { agua.computeWorldMatrix(true); aguaY = agua.getBoundingInfo().boundingBox.centerWorld.y; }
+      if (terreno) console.info("arte terreno", hornearTerreno(ctx, terreno, aguaY), { aguaY });
+    } catch (e) { console.warn("arte: terreno", e); }
   }
   (window as unknown as { __blenderWorld?: unknown }).__blenderWorld = { container, calidad: ctx.quality.name };
   ctx.onDispose(() => container.dispose());

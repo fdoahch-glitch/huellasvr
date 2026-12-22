@@ -12,7 +12,7 @@ import type {
 } from "@babylonjs/core";
 import type { Quality, WorldConfig } from "./config";
 
-export type TimeOfDay = "dia" | "atardecer" | "noche";
+export type TimeOfDay = "dia" | "atardecer" | "noche" | "amanecer";
 
 export interface DinoAgent {
   id: string;
