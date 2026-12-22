@@ -11,7 +11,8 @@ import { setupWater, setupWaterData } from "./water";
 /** Entorno completo: niebla, terreno, suelo, cielo, agua, cerros/volcán y montañas. */
 export async function setupWorldEnvironment(ctx: GameContext): Promise<void> {
   const { scene, world } = ctx;
-  scene.fogMode = Scene.FOGMODE_EXP2;
+  // Sin niebla (pedido): el color se conserva solo para el velo de las montañas lejanas
+  scene.fogMode = Scene.FOGMODE_NONE;
   scene.fogDensity = world.fog.density;
   scene.fogColor = linear(world.fog.color);
   // la cúpula (330) y las montañas (hasta 320) quedan lejos si el jugador se aleja del origen

@@ -1,4 +1,4 @@
-import { Color3, Material, Mesh, MeshBuilder, Scene, StandardMaterial, TransformNode, VertexBuffer, VertexData } from "@babylonjs/core";
+import { Color3, Material, Mesh, MeshBuilder, StandardMaterial, TransformNode, VertexBuffer, VertexData } from "@babylonjs/core";
 import type { GameContext, TimeOfDay } from "../context";
 import { atmosState, canvasTexture, makeCanvas, mulberry32, unlitMaterial } from "./state";
 
@@ -72,7 +72,6 @@ export async function setupDayNight(ctx: GameContext): Promise<void> {
   }
   const base = { fog: hex(world.fog.color), hc: hex(world.hemi.color), sc: hex(world.sun.color), dens: world.fog.density };
   const st = { hemi: 1, sun: 1, fog: base.fog.clone(), hc: base.hc.clone(), sc: base.sc.clone() };
-  if (scene.fogMode === Scene.FOGMODE_NONE) scene.fogMode = Scene.FOGMODE_EXP2;
   scene.fogColor = st.fog.clone();
   scene.fogDensity = base.dens;
   S.exposure = scene.imageProcessingConfiguration.exposure;
@@ -192,7 +191,7 @@ export async function setupDayNight(ctx: GameContext): Promise<void> {
       const f = R * 0.7 * (ctx.env.mode === "noche" ? 0.2 : 1);
       lerpC(scene.fogColor, rainFog, f);
     }
-    scene.fogDensity = b.dens * (1 + 1.4 * R);
+    scene.fogDensity = b.dens * (1 + 1.4 * R);   // la niebla está apagada (fogMode NONE); solo se usa el color
 
     const showStars = S.star > 0.02;
     sk?.setStars(S.star);
