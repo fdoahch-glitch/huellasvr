@@ -89,7 +89,23 @@ export function initAudio(ctx: GameContext): void {
         gg.gain.linearRampToValueAtTime(0, t0 + 1.7);
         o.connect(f);
         f.connect(gg);
-        gg.connect(master);
+        // Bramido con dirección: sale de un dinosaurio real y se oye desde donde está (más débil cuanto más lejos).
+        const d = ctx.dinos.length ? ctx.dinos[Math.floor(Math.random() * ctx.dinos.length)] : null;
+        if (d && new URLSearchParams(location.search).get("audio3d") !== "0") {
+          const pn = C.createPanner();
+          pn.panningModel = "HRTF";
+          pn.distanceModel = "inverse";
+          pn.refDistance = 10;
+          pn.rolloffFactor = 1.1;
+          if (pn.positionX) { pn.positionX.value = d.x; pn.positionY.value = d.root.position.y + Math.max(1, d.length * 0.25); pn.positionZ.value = d.z; }
+          else pn.setPosition(d.x, d.root.position.y + 1.5, d.z);
+          gg.gain.cancelScheduledValues(t0);
+          gg.gain.setValueAtTime(0, t0);
+          gg.gain.linearRampToValueAtTime(0.3, t0 + 0.3);
+          gg.gain.linearRampToValueAtTime(0, t0 + 1.7);
+          gg.connect(pn);
+          pn.connect(master);
+        } else gg.connect(master);
         o.start();
         o.stop(t0 + 1.8);
       }, 9000 + Math.random() * 6000);
@@ -116,6 +132,16 @@ export async function setupAudio(ctx: GameContext): Promise<void> {
     a.rainG.gain.value = 0.1 * R * m;
     a.cricG.gain.value = 0.012 * S.star * (1 - R) * m;
     a.master.gain.value = ctx.env.mute ? 0 : 0.7;
+    // El oyente sigue la cabeza (también en el visor) para que el sonido con dirección gire con la mirada.
+    const L = a.ctx.listener, p = ctx.camera.globalPosition, f = ctx.camera.getForwardRay(1).direction;
+    if (L.positionX) {
+      L.positionX.value = p.x; L.positionY.value = p.y; L.positionZ.value = p.z;
+      L.forwardX.value = f.x; L.forwardY.value = f.y; L.forwardZ.value = f.z;
+      L.upX.value = 0; L.upY.value = 1; L.upZ.value = 0;
+    } else {
+      L.setPosition(p.x, p.y, p.z);
+      L.setOrientation(f.x, f.y, f.z, 0, 1, 0);
+    }
   });
 
   ctx.onDispose(() => {

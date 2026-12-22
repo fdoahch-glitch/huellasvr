@@ -55,6 +55,8 @@ export interface DinoSys {
 
 interface Variant { model: Model; holder: TransformNode; anim: Animator }
 type State = "idle" | "walk" | "look" | "drink" | "rest";
+const now = (): number => performance.now();
+let ultimaVibra = 0;
 
 // Distancias (m) a las que un dinosaurio cambia al modelo liviano y vuelve al completo. En celular el modelo completo
 // (decenas de miles de triángulos por dinosaurio) solo se usa de cerca, porque la GPU Mali es el límite.
@@ -353,6 +355,8 @@ export class Dino implements DinoAgent {
         if (L >= 1.5 && this.dacc > Math.max(0.9, L * 0.4) && (this.running || Math.random() < 0.35)) {
           this.dacc = 0;
           sys.fx.dust(o.x, gy, o.z, Math.max(0.5, L * 0.16));
+          // Háptica: un golpe corto en el celular cuando un dinosaurio grande pisa cerca (solo Android; no hace nada en otros).
+          if (L >= 8 && Math.hypot(o.x - V.x, o.z - V.z) < 14 && now() - ultimaVibra > 450) { ultimaVibra = now(); try { navigator.vibrate?.(Math.min(40, 12 + L)); } catch { /* sin vibración */ } }
         }
       }
     }
