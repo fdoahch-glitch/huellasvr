@@ -6,6 +6,7 @@ import { setupQuality } from "./quality";
 import { setupRealism } from "./realism";
 import { setupSkyLife } from "./skylife";
 import { setupVisual } from "./visual";
+import { setupWeather } from "./weather";
 
 export { initAudio, unlockAudio } from "./audio";
 export { cycleTimeOfDay, setTimeOfDay, toggleMute, toggleRain, TOD } from "./daynight";
@@ -18,6 +19,7 @@ export async function setupAtmosphere(ctx: GameContext): Promise<void> {
   await setupRealism(ctx);
   await setupSkyLife(ctx);
   await setupDayNight(ctx);
+  await setupWeather(ctx);
   await setupAudio(ctx);
   await setupAtmos(ctx);
   await setupVisual(ctx);
