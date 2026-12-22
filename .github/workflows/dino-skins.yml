@@ -1,12 +1,14 @@
 name: Pieles de dinosaurios (Blender)
 
 # Blender crea la piel de cada dinosaurio chileno según su hábitat y la hornea dentro del GLB
-# (scripts/skins/hornear_pieles_glb.py). Parte de los GLB originales en blender/dinos_origen/ y deja el resultado en public/models/.
+# (scripts/skins/hornear_pieles_glb.py). Antes, scripts/rig/rig_dinos.py reconstruye cuello, cabeza, mandíbula y cola
+# (blender/dinos_origen/ -> blender/dinos_rig/, no se versiona). El resultado final queda en public/models/.
 on:
   workflow_dispatch:
   push:
     paths:
       - "scripts/skins/**"
+      - "scripts/rig/**"
       - "blender/dinos_origen/**"
       - ".github/workflows/dino-skins.yml"
 
@@ -24,8 +26,10 @@ jobs:
           python-version: "3.13"
       - name: Instalar Blender como módulo de Python (bpy 5.3.1, el mismo del flujo de los mundos)
         run: pip install bpy==5.3.1 numpy pillow
+      - name: Rig - cuello, cabeza, mandíbula y cola nuevos con pesos y animación (scripts/rig/rig_dinos.py)
+        run: python scripts/rig/rig_dinos.py blender/dinos_origen blender/dinos_rig
       - name: Hornear las pieles en los 10 GLB (alta y liviana de cada especie)
-        run: python scripts/skins/hornear_pieles_glb.py blender/dinos_origen public/models
+        run: python scripts/skins/hornear_pieles_glb.py blender/dinos_rig public/models
       - uses: actions/upload-artifact@v4
         with:
           name: dinos-con-piel
