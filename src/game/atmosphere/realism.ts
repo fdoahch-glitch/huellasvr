@@ -57,9 +57,18 @@ export async function setupRealism(ctx: GameContext): Promise<void> {
   let envTex: BaseTexture | null = null;
   if (world.panorama) {
     try {
-      envTex = new EquiRectangularCubeTexture(ctx.asset(world.panorama), scene, 128);
-      scene.environmentTexture = envTex;
-      scene.environmentIntensity = 0.3;
+      const movil = /Android|iPhone|iPad|Mobi/i.test(navigator.userAgent);
+      envTex = new EquiRectangularCubeTexture(ctx.asset(world.panorama), scene, movil ? 64 : 128);
+      if (movil) {
+        // Celular (Mali): la luz de entorno en los 60 materiales PBR costaba ~12 fps en la prueba de rendimiento.
+        // Solo el agua conserva el reflejo del entorno; el resto se compensa con un poco más de luz ambiente.
+        for (const m of scene.materials) if (m instanceof PBRMaterial && /^agua/i.test(m.name)) m.reflectionTexture = envTex;
+        scene.onNewMaterialAddedObservable.add((m) => { if (m instanceof PBRMaterial && /^agua/i.test(m.name)) m.reflectionTexture = envTex; });
+        ctx.lights.hemi.intensity *= 1.12;
+      } else {
+        scene.environmentTexture = envTex;
+        scene.environmentIntensity = 0.3;
+      }
     } catch (e) {
       console.warn("ibl", e);
     }
