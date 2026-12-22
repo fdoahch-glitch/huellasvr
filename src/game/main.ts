@@ -2,6 +2,7 @@ declare const __BUILD__: number;
 import { abrirPanelRendimiento, perfState } from "./shell/perfReport";
 import { irARemotoSiCorresponde } from "./shell/update";
 import { fpsMaximo } from "./shell/ajustes";
+import { medidorDe } from "./shell/instrument";
 import "./shell/game.css";
 import { createContext, type DisposableContext } from "./createContext";
 import { buildDinoList, publishedWorlds, realMode } from "./config";
@@ -44,6 +45,7 @@ async function boot(): Promise<void> {
     try { localStorage.setItem("huellasQ", orden[i - 1]); } catch { /* sin almacenamiento */ }
     setTimeout(() => location.reload(), 800);
   });
+  medidorDe(ctx);   // empieza a contar llamadas de dibujo y cuadros largos desde el inicio
   const { world } = ctx;
   const real = realMode();
   const dinoList = buildDinoList(world, ctx.quality, real);
@@ -72,8 +74,8 @@ async function boot(): Promise<void> {
     document.body.appendChild(panel);
     const tick = (): void => {
       if (!panel) return;
-      const en = ctx.engine as unknown as { _drawCalls?: { current: number } };
-      panel.textContent = `${ctx.engine.getFps().toFixed(0)} fps  ${ctx.engine.getRenderWidth()}x${ctx.engine.getRenderHeight()}\nmallas ${ctx.scene.getActiveMeshes().length}  llamadas ${en._drawCalls?.current ?? "?"}\ncalidad ${ctx.quality.name}  v${typeof __BUILD__ === "number" ? __BUILD__ : 0}`;
+      const med = medidorDe(ctx), lg = med.largos();
+      panel.textContent = `${ctx.engine.getFps().toFixed(0)} fps  ${ctx.engine.getRenderWidth()}x${ctx.engine.getRenderHeight()}\nmallas ${ctx.scene.getActiveMeshes().length}  llamadas ${med.llamadas()}\ncuadros >20ms ${lg.mayor20}  >33ms ${lg.mayor33}  >50ms ${lg.mayor50} de ${lg.total}\ncalidad ${ctx.quality.name}  v${typeof __BUILD__ === "number" ? __BUILD__ : 0}`;
       setTimeout(tick, 500);
     };
     tick();

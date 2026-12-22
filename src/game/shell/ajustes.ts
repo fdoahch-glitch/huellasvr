@@ -18,13 +18,13 @@ export function guardarFps(v: FpsElegido | null): void {
   try { if (v === null) localStorage.removeItem(K_FPS); else localStorage.setItem(K_FPS, String(v)); } catch { /* sin almacenamiento */ }
 }
 
-/** Tope efectivo: ?fps= en la dirección, luego la elección guardada, luego 30 en celular (visor y PC: sin tope). */
+/** Tope efectivo: ?fps= en la dirección, luego la elección guardada, luego 60 en celular (la resolución dinámica baja píxeles si no se sostiene; visor y PC: sin tope). */
 export function fpsMaximo(): number {
   const q = parseInt(new URLSearchParams(location.search).get("fps") ?? "", 10);
   if (q > 0) return q;
   const g = leerFps();
   if (g !== null) return g;
-  return esCelular() ? 30 : 0;
+  return esCelular() ? 60 : 0;
 }
 
 export interface Recomendacion { calidad: QualityName; fps: FpsElegido; motivo: string }

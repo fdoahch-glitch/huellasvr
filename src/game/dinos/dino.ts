@@ -56,6 +56,12 @@ export interface DinoSys {
 interface Variant { model: Model; holder: TransformNode; anim: Animator }
 type State = "idle" | "walk" | "look" | "drink" | "rest";
 
+// Distancias (m) a las que un dinosaurio cambia al modelo liviano y vuelve al completo. En celular el modelo completo
+// (decenas de miles de triángulos por dinosaurio) solo se usa de cerca, porque la GPU Mali es el límite.
+const MOVIL = /Android|iPhone|iPad|Mobi/i.test(navigator.userAgent);
+const LOD_BAJA = MOVIL ? 30 : 48;
+const LOD_VUELVE = MOVIL ? 22 : 34;
+
 // curvas de apoyo del Gonkoken por archivo, en escala unitaria
 const footCache = new Map<string, Record<string, number[]>>();
 
@@ -311,7 +317,7 @@ export class Dino implements DinoAgent {
       const dx = o.x - V.x, dz = o.z - V.z, dd = Math.hypot(dx, dz), behind = dx * V.fx + dz * V.fz < -L * 0.7;
       const pad = L * 0.5;
       if (this.low && (this.lodN = (this.lodN + 1) % 8) === 0) {
-        this.setLod(this.state === "look" ? false : this.isLow ? dd > 34 + pad : dd > 48 + pad);
+        this.setLod(this.state === "look" ? false : this.isLow ? dd > LOD_VUELVE + pad : dd > LOD_BAJA + pad);
       }
       // fuera de la pantalla: no se dibuja (con margen) y casi no se anima
       const vis = this.warming || V.sphereVisible(o.x, o.y + this.height * 0.5, o.z, 0.5 * Math.hypot(this.sizeX, this.sizeZ, this.height) + 2.5);
