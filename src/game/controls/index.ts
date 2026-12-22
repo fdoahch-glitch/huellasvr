@@ -6,6 +6,7 @@ import { setupGaze } from "./gaze";
 import { setupGuard } from "./guard";
 import { setupKeyboard } from "./keyboard";
 import { setupLocomotion } from "./locomotion";
+import { setupLookDown } from "./lookdown";
 import { setupLook } from "./look";
 import { setupPerf } from "./perf";
 import { setupSensors } from "./sensors";
@@ -24,6 +25,7 @@ export async function setupControls(ctx: GameContext): Promise<void> {
   await setupGamepad(ctx);
   await setupStereo(ctx);
   await setupGaze(ctx);
+  await setupLookDown(ctx);
   await setupSensors(ctx);
   await setupPerf(ctx);
 }
