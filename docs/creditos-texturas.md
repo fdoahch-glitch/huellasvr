@@ -12,3 +12,16 @@ Notas:
 - No existen texturas de piel de dinosaurio con base fósil: se usan pieles de reptiles/animales actuales como análogos (cuero grueso para titanosaurios, escamas para el anquilosaurio, piel fina de lagarto para los ornitópodos/terópodos pequeños).
 - Se aplican solo en escritorio (en celular se mantienen las texturas originales del modelo, por rendimiento). Si el archivo no carga, se usa el relieve procedural anterior.
 - Poly Haven, ambientCG y Sketchfab no son accesibles desde el entorno de desarrollo, por eso no se usaron.
+
+## Matiz por hábitat (`HABITAT` en `src/game/dinos/skin.ts`)
+Multiplicador de color suave, activo también en celular (costo nulo):
+
+| Especie | Unidad / ambiente | Matiz |
+|---|---|---|
+| Atacamatitan | Tolar, areniscas rojizas continentales | ocre cálido |
+| Arackar | Hornitos, conglomerados y lagos volcánicos | pardo grisáceo |
+| Gonkoken | Dorotea, delta y costa | verde oliva |
+| Stegouros | Dorotea, canal fluvial | pardo verdoso |
+| Chilesaurus | Toqui, abanico volcánico y costa somera | gris verdoso |
+
+Es una elección artística prudente: no hay evidencia fósil de color de piel.

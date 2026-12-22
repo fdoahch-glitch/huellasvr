@@ -1,5 +1,5 @@
 import { ktxActivo, prepararKtx2 } from "../world/ktx2";
-import { PBRMaterial, RawTexture, Texture, type AssetContainer, type Scene } from "@babylonjs/core";
+import { Color3, PBRMaterial, RawTexture, Texture, type AssetContainer, type Scene } from "@babylonjs/core";
 import type { GameContext } from "../context";
 
 /* ---------- Piel de dinosaurio: nitidez (anisotropía), micro-relieve de escamas y texturas 2K opcionales ----------
@@ -68,9 +68,21 @@ const PIEL: Record<string, string> = {
   stegouros: "piel_escamas", gonkoken: "piel_lagarto", chilesaurus: "piel_lagarto"
 };
 
+/** Matiz de camuflaje según el hábitat de cada especie (multiplica el color; muy suave, también en celular). */
+const HABITAT: Record<string, [number, number, number]> = {
+  atacamatitan: [1.06, 0.98, 0.88],   // Tolar: areniscas rojizas continentales (Antofagasta) → piel cálida, ocre-terrosa
+  arackar: [1.0, 0.97, 0.92],         // Hornitos: conglomerados y lagos volcánicos (Atacama) → pardo grisáceo
+  gonkoken: [0.94, 1.02, 0.9],        // Dorotea: delta/costa (Magallanes) → verde oliva húmedo
+  stegouros: [0.95, 0.99, 0.92],      // Dorotea: canal fluvial → pardo verdoso oscuro
+  chilesaurus: [0.93, 1.0, 0.95]      // Toqui: abanico volcánico y costa somera (Aysén) → gris verdoso
+};
+
+function especie(src: string): string {
+  return (src.split("/").pop() ?? "").replace(/\.glb.*$/, "").replace(/^lo_/, "");
+}
+
 function detailReal(ctx: GameContext, src: string, rep: number): Texture | null {
-  const base = (src.split("/").pop() ?? "").replace(/\.glb.*$/, "").replace(/^lo_/, "");
-  const f = PIEL[base];
+  const f = PIEL[especie(src)];
   if (!f) return null;
   const t = new Texture(ctx.asset(`models/detail/${f}.png?v=1`), ctx.scene, false, false, Texture.TRILINEAR_SAMPLINGMODE);
   t.wrapU = t.wrapV = Texture.WRAP_ADDRESSMODE;
@@ -92,6 +104,8 @@ export function skinContainer(ctx: GameContext, container: AssetContainer, src: 
     for (const m of container.materials) {
       if (!(m instanceof PBRMaterial)) continue;
       for (const t of m.getActiveTextures()) t.anisotropicFilteringLevel = A;
+      const h = HABITAT[especie(src)];
+      if (h && m.albedoTexture) m.albedoColor = new Color3(h[0], h[1], h[2]);
       if (m.albedoTexture && !MOVIL) {
         const d = m.detailMap;
         d.texture = detailReal(ctx, src, rep) ?? detailTexture(ctx.scene, rep);
