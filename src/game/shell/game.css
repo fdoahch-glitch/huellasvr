@@ -187,3 +187,63 @@ body.hubnew #hud #tools{top:max(10px,env(safe-area-inset-top))}
 #lookDown button{flex:1 1 0;min-height:46px;padding:8px 6px;font-size:clamp(.8rem,3.4vw,1rem);border-radius:999px!important;border:1px solid #efe4cc88!important;background:#2a1c12!important;color:#efe4cc!important;box-shadow:none!important;text-shadow:none!important;font-weight:600;cursor:pointer;white-space:nowrap}
 #lookDown button.on{background:linear-gradient(160deg,#e2b457,#b9812c)!important;color:#2a1608!important;border-color:#d1a14a!important}
 #lookDown button[data-id=home]{border-color:#d1a14a!important;color:#d1a14a!important}
+
+/* ===== Menú de inicio · diario de campo del paleontólogo =====
+   Fichas de espécimen: marco doble con esquinas de ocre, número de catálogo, etiqueta de museo en papel (grano en SVG, sin imágenes
+   extra), regla de escala en la ventana y sello rojo «Abrir expediente». Solo CSS: no agrega GPU al render 3D. */
+#hubUI{--p-papel:#e8d9b6;--p-papel2:#d6c398;--p-tinta:#2a1b0f;--p-ocre:#cf9a3a;--p-sello:#a63e23;--p-umbra:#1b1008;
+ background:
+  radial-gradient(ellipse at 50% 45%,#0000 38%,#1b100899 100%),
+  linear-gradient(180deg,#1b1008cc 0%,#1b100833 24%,#0000 52%,#1b1008e6 100%)}
+#hubUI .hlogo{height:clamp(46px,12.5vh,118px)}
+#hubUI .hsub{white-space:nowrap;display:flex;align-items:center;justify-content:center;gap:10px;margin:2px auto 0;color:var(--p-papel);font-size:clamp(.66rem,1.8vh,.86rem);letter-spacing:.22em;text-transform:uppercase;opacity:.92;text-shadow:0 1px 3px #000}
+#hubUI .hsub::before,#hubUI .hsub::after{content:"";flex:0 1 clamp(18px,7vw,90px);height:1px;background:linear-gradient(90deg,#0000,var(--p-ocre))}
+#hubUI .hsub::after{transform:scaleX(-1)}
+#hubUI .hsub .huella{width:1.15em;height:1.15em;color:var(--p-ocre);flex:none}
+#hubUI .hsub .huella:last-of-type{transform:scaleX(-1) rotate(-14deg)}
+#hubUI .hsub .huella:first-child{transform:rotate(-14deg)}
+#hubUI .hsub2{margin:3px 0 0;color:var(--p-papel);font:italic clamp(.82rem,2.1vh,1.02rem) Georgia,serif;letter-spacing:.03em;opacity:.85;text-shadow:0 1px 3px #000}
+.hcard{position:relative;overflow:hidden;border:1px solid #e8d9b680!important;border-radius:6px!important;
+ background:linear-gradient(180deg,#2a1b0f66 0%,#2a1b0f26 55%,#2a1b0f55 100%);
+ box-shadow:inset 0 0 0 4px #1b100855,inset 0 0 0 5px #e8d9b638!important}
+.hcard::before,.hcard::after{content:"";position:absolute;width:16px;height:16px;border:2px solid var(--p-ocre);pointer-events:none;z-index:2;opacity:.95}
+.hcard::before{left:7px;top:7px;border-right:0;border-bottom:0}
+.hcard::after{right:7px;top:7px;border-left:0;border-bottom:0}
+.hcard:hover,.hcard:focus-visible{transform:translateY(-4px);border-color:var(--p-ocre)!important;background:linear-gradient(180deg,#3a2614aa,#2a1b0f33 55%,#2a1b0f66)}
+.hcard .tag{position:absolute;left:0;right:0;top:9px;z-index:3;display:flex;justify-content:space-between;align-items:center;padding:0 12px 0 28px;pointer-events:none;font-family:Georgia,serif}
+.hcard .tag i{font-style:normal;font-weight:700;font-size:clamp(.6rem,1.5vh,.74rem);letter-spacing:.14em;color:var(--p-ocre);text-shadow:0 1px 2px #000}
+.hcard .tag em{font-style:normal;font-size:clamp(.56rem,1.4vh,.7rem);letter-spacing:.12em;text-transform:uppercase;color:var(--p-papel);background:#1b1008b3;border:1px solid #e8d9b655;border-radius:3px;padding:1px 6px}
+.hcard .win{position:relative;background:radial-gradient(ellipse at 50% 70%,#e8d9b61f 0%,#0000 62%)}
+/* regla de escala (como en las fotos de campo) */
+.hcard .win .scale{position:absolute;left:12%;right:12%;bottom:5px;height:9px;opacity:.75;pointer-events:none;
+ background:
+  repeating-linear-gradient(90deg,var(--p-papel) 0 1px,#0000 1px 10%) 0 100%/100% 6px no-repeat,
+  repeating-linear-gradient(90deg,var(--p-papel) 0 1px,#0000 1px 2%) 0 100%/100% 3px no-repeat,
+  linear-gradient(var(--p-papel),var(--p-papel)) 0 100%/100% 1px no-repeat}
+/* etiqueta de museo */
+.hcard .plate{position:relative;gap:1px;padding:9px 6px 10px;border-top:2px solid var(--p-ocre);color:var(--p-tinta);
+ background:
+  url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .35 0 0 0 0 .24 0 0 0 0 .12 0 0 0 .5 0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='.55'/%3E%3C/svg%3E"),
+  linear-gradient(180deg,var(--p-papel),var(--p-papel2));
+ box-shadow:inset 0 0 14px #7a5a2e55}
+.hcard .plate b{color:var(--p-tinta);font-size:clamp(.8rem,2.2vh,1.12rem);font-weight:700;letter-spacing:.07em}
+.hcard .plate i{color:#5a4025;font-size:clamp(.66rem,1.6vh,.82rem);opacity:1}
+.hcard .plate small{font-size:clamp(.58rem,1.4vh,.72rem);letter-spacing:.05em;color:#7a5a2e;text-transform:uppercase}
+.hcard .plate em{color:#5a4025;font-size:clamp(.62rem,1.5vh,.78rem);letter-spacing:.04em}
+.hcard .plate u{margin-top:6px;padding:3px 10px 2px;border:1.5px solid var(--p-sello);border-radius:3px;color:var(--p-sello);font-weight:700;letter-spacing:.12em;font-size:clamp(.58rem,1.45vh,.72rem);transform:rotate(-2deg);transition:background .2s,color .2s}
+.hcard:hover .plate u,.hcard:focus-visible .plate u{background:var(--p-sello);color:var(--p-papel)}
+#hubUI footer button{border-radius:6px!important;border:1px solid #cf9a3a99!important;background:linear-gradient(180deg,#3a2614dd,#24160ccc)!important;color:#e8d9b6;letter-spacing:.1em;text-transform:uppercase;font-size:clamp(.74rem,1.9vh,.92rem)}
+#hubUI footer button:hover,#hubUI footer button:focus-visible{border-color:#cf9a3a!important;background:linear-gradient(180deg,#4d3219,#2e1c0f)!important}
+@media (max-aspect-ratio:1/1){
+ .hcard::before,.hcard::after{width:11px;height:11px;left:5px;top:5px}.hcard::after{left:auto;right:5px}
+ .hcard .tag{top:6px;padding:0 8px 0 20px}.hcard .tag em{display:none}
+ .hcard .plate small,.hcard .plate em{display:none}
+ .hcard .win .scale{left:10%;right:10%}
+ #hubUI .hsub{letter-spacing:.08em;font-size:clamp(.5rem,2.3vw,.68rem);white-space:nowrap}
+ .hcard .plate b{font-size:clamp(.54rem,2.75vw,.82rem);letter-spacing:0}
+ .hcard .plate i{font-size:clamp(.5rem,2.3vw,.7rem)}
+ .hcard .plate u{display:none}
+ #hubUI footer button{letter-spacing:.04em;padding:8px 12px;font-size:clamp(.68rem,3vw,.86rem)}
+ #hubUI .hsub2{font-size:clamp(.7rem,3vw,.9rem)}
+}
+@media (max-height:520px) and (min-aspect-ratio:1/1){#hubUI .hsub2{display:none}#hubUI .hsub{display:none}.hcard .plate small{display:none}}

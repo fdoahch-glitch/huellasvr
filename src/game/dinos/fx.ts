@@ -17,6 +17,8 @@ export interface Fx {
   ready: boolean;
   /** Plano fuente (invisible) de la sombra ovalada; cada dinosaurio crea una instancia. */
   shadowSource(): Mesh;
+  /** Plano fuente (invisible) de la sombra de contacto pintada, justo bajo las patas (no se desplaza con el sol). */
+  contactSource(): Mesh;
   dust(x: number, y: number, z: number, s: number): void;
   print(x: number, y: number, z: number, ang: number, s: number): void;
 }
@@ -46,7 +48,7 @@ function flatMat(scene: Scene, name: string, tex: DynamicTexture, zOffset: numbe
 export function createFx(ctx: GameContext): Fx {
   const scene = ctx.scene;
   const disposables: { dispose(): void }[] = [];
-  let shadowSrc: Mesh | null = null;
+  let shadowSrc: Mesh | null = null, contactSrc: Mesh | null = null;
   ctx.onDispose(() => { for (const d of disposables.splice(0)) { try { d.dispose(); } catch { /* ya liberado */ } } });
 
   const fx: Fx = {
@@ -66,6 +68,30 @@ export function createFx(ctx: GameContext): Fx {
       m.isVisible = false;
       disposables.push(m, mat, tex);
       return (shadowSrc = m);
+    },
+    contactSource() {
+      if (contactSrc) return contactSrc;
+      // Sombra de contacto pintada a mano en una textura de 128 px: núcleo oscuro y estrecho bajo el cuerpo y cuatro
+      // manchas más densas donde apoyan las patas. Un plano por dinosaurio, sin shaders ni pasadas nuevas.
+      const tex = canvasTex(scene, "fx:contactTex", 128, (g) => {
+        g.clearRect(0, 0, 128, 128);
+        const blob = (x: number, y: number, rx: number, ry: number, a: number): void => {
+          g.save(); g.translate(x, y); g.scale(rx, ry);
+          const gr = g.createRadialGradient(0, 0, 0, 0, 0, 1);
+          gr.addColorStop(0, `rgba(10,6,2,${a})`); gr.addColorStop(0.55, `rgba(10,6,2,${a * 0.5})`); gr.addColorStop(1, "rgba(10,6,2,0)");
+          g.fillStyle = gr; g.beginPath(); g.arc(0, 0, 1, 0, 7); g.fill(); g.restore();
+        };
+        blob(64, 64, 34, 52, 0.5);
+        for (const [x, y] of [[44, 36], [84, 36], [44, 92], [84, 92]]) blob(x, y, 15, 15, 0.55);
+      });
+      const mat = flatMat(scene, "fx:contactMat", tex, -3, false);
+      const m = MeshBuilder.CreatePlane("fx:contact", { size: 1 }, scene);
+      m.material = mat;
+      m.alphaIndex = 3;
+      m.isPickable = false;
+      m.isVisible = false;
+      disposables.push(m, mat, tex);
+      return (contactSrc = m);
     },
     dust() { /* se reemplaza abajo */ },
     print() { /* se reemplaza abajo */ }

@@ -88,6 +88,7 @@ export class Dino implements DinoAgent {
   private isLow = false;
   private base = 0;
   private gshadow: TransformNode | null = null;
+  private gcontact: TransformNode | null = null;
   private tag: Panel | null = null;
   private tagH = 0;
   private disposed = false;
@@ -197,6 +198,19 @@ export class Dino implements DinoAgent {
       const off = Math.min(this.height * 0.3, L * 0.22);
       gs.position.set(sys.sun.x * off * sys.sun.k, 0, sys.sun.z * off * sys.sun.k);
       this.gshadow = gs;
+
+      // sombra de contacto pintada: bajo las patas, sigue al cuerpo sin desplazarse con el sol (oscurece el pie y lo asienta en el suelo)
+      if (new URLSearchParams(location.search).get("contacto") !== "0") {
+        const gc = new TransformNode(this.root.name + ":gc", ctx.scene);
+        gc.parent = this.root;
+        const ci = sys.fx.contactSource().createInstance(this.root.name + ":contact");
+        ci.parent = gc;
+        ci.isPickable = false;
+        ci.rotation.x = -Math.PI / 2;
+        ci.position.y = 0.07;
+        ci.scaling.set(Math.max(Wd * 1.05, L * 0.28), L * 0.92, 1);
+        this.gcontact = gc;
+      }
 
       this.ready = true;
       sys.loaded(true);
@@ -338,6 +352,7 @@ export class Dino implements DinoAgent {
       }
     }
     if (this.gshadow) this.gshadow.rotation.y = this.heading;
+    if (this.gcontact) this.gcontact.rotation.y = this.heading;
 
     {
       const mdx = o.x - this.lpx, mdz = o.z - this.lpz, md = Math.hypot(mdx, mdz);

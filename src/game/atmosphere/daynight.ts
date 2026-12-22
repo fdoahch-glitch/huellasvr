@@ -1,6 +1,8 @@
 import { Color3, Material, Mesh, MeshBuilder, StandardMaterial, TransformNode, VertexBuffer, VertexData } from "@babylonjs/core";
 import type { GameContext, TimeOfDay } from "../context";
 import { atmosState, canvasTexture, makeCanvas, mulberry32, unlitMaterial } from "./state";
+import { gradoObjetivo, SIN_GRADO, type Gradacion } from "./paletas";
+import { actualizarTinteDinos } from "../dinos/skin";
 
 interface TodDef {
   dome: [number, number, number];
@@ -15,11 +17,12 @@ interface TodDef {
 
 export const TOD: Record<TimeOfDay, TodDef> = {
   dia: { dome: [1, 1, 1], hemi: 1, hc: null, sun: 1, sc: null, fog: null, star: 0, name: "☀️" },
+  amanecer: { dome: [1, 0.8, 0.78], hemi: 0.78, hc: "#f6c1cf", sun: 0.72, sc: "#ffb08a", fog: "#cf9f9f", star: 0, name: "🌄" },
   atardecer: { dome: [1, 0.7, 0.54], hemi: 0.8, hc: "#ffc79a", sun: 0.8, sc: "#ff9a55", fog: "#c88c64", star: 0, name: "🌅" },
   noche: { dome: [0.035, 0.055, 0.14], hemi: 0.3, hc: "#7a90d4", sun: 0.12, sc: "#8fa4ff", fog: "#0e1526", star: 1, name: "🌙" }
 };
 
-const TODS: TimeOfDay[] = ["dia", "atardecer", "noche"];
+const TODS: TimeOfDay[] = ["dia", "atardecer", "noche", "amanecer"];
 
 interface SkyApi {
   dome: Mesh;
@@ -151,6 +154,34 @@ export async function setupDayNight(ctx: GameContext): Promise<void> {
   disposables.push(rain, rainMat);
 
   const tmp = new Color3();
+  // gradación de color por mundo y hora: se mueve suavemente dentro del mismo shader de imagen (sin costo de GPU)
+  const gradoActual: Gradacion = JSON.parse(JSON.stringify(SIN_GRADO)), gradoMeta: Gradacion = JSON.parse(JSON.stringify(SIN_GRADO));
+  let primerGrado = true;
+  const conGrado = new URLSearchParams(location.search).get("grado") !== "0";
+  const lerpN = (a: number, b: number, k: number): number => a + (b - a) * k;
+  const lerpH = (a: number, b: number, k: number): number => ((a + (((b - a + 540) % 360) - 180) * k) % 360 + 360) % 360;
+  const aplicarGrado = (k: number): void => {
+    const cc = scene.imageProcessingConfiguration.colorCurves;
+    if (!cc) return;
+    gradoObjetivo(ctx.worldKey, ctx.env.mode, ctx.env.rain, gradoMeta);
+    const kk = primerGrado ? 1 : k;
+    primerGrado = false;
+    const dif = Math.abs(gradoActual.luces.d - gradoMeta.luces.d) + Math.abs(gradoActual.sombras.d - gradoMeta.sombras.d) + Math.abs(gradoActual.global.d - gradoMeta.global.d)
+      + Math.abs(gradoActual.sat - gradoMeta.sat) + Math.abs(gradoActual.exp - gradoMeta.exp) * 100
+      + Math.abs(((gradoActual.luces.h - gradoMeta.luces.h + 540) % 360) - 180) * 0.05 + Math.abs(((gradoActual.sombras.h - gradoMeta.sombras.h + 540) % 360) - 180) * 0.05;
+    if (dif < 0.02 && kk < 1) return; // ya llegó: no se toca ningún valor
+    for (const f of ["luces", "sombras", "global"] as const) {
+      gradoActual[f].h = lerpH(gradoActual[f].h, gradoMeta[f].h, kk);
+      gradoActual[f].d = lerpN(gradoActual[f].d, gradoMeta[f].d, kk);
+    }
+    gradoActual.sat = lerpN(gradoActual.sat, gradoMeta.sat, kk);
+    gradoActual.exp = lerpN(gradoActual.exp, gradoMeta.exp, kk);
+    cc.highlightsHue = gradoActual.luces.h; cc.highlightsDensity = gradoActual.luces.d;
+    cc.shadowsHue = gradoActual.sombras.h; cc.shadowsDensity = gradoActual.sombras.d;
+    cc.globalHue = gradoActual.global.h; cc.globalDensity = gradoActual.global.d;
+    cc.globalSaturation = 24 + gradoActual.sat;
+    cc.globalExposure = gradoActual.exp * 100;
+  };
   const rainFog = hex("#5d646b");
   const sky = (): SkyApi | undefined => (ctx as GameContext & { sky?: SkyApi }).sky;
 
@@ -184,6 +215,8 @@ export async function setupDayNight(ctx: GameContext): Promise<void> {
     ctx.lights.hemi.diffuse.copyFrom(st.hc);
     ctx.lights.sun.intensity = sunI * st.sun;
     ctx.lights.sun.diffuse.copyFrom(st.sc);
+    if (conGrado) aplicarGrado(k);
+    actualizarTinteDinos(ctx, st.sc, st.hc);
 
     lerpC(st.fog, T.fog ? tmp.copyFrom(hex(T.fog)) : b.fog, k);
     scene.fogColor.copyFrom(st.fog);
