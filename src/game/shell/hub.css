@@ -47,27 +47,37 @@
 #hubUI footer .pbtn{white-space:nowrap}
 #hubUI .hstatus{flex:1 0 100%;margin:0;text-align:center;font-size:clamp(.66rem,2vmin,.78rem);color:var(--papel);opacity:.9;text-shadow:0 1px 3px #000}
 
-/* vertical: fichas apiladas, foto a la izquierda y datos a la derecha */
+/* vertical: todo se reparte según el alto disponible (sin scroll ni recortes):
+   cabecera compacta, 5 fichas en filas iguales (foto a la izquierda, datos a la derecha) y pie de una fila.
+   El texto de cada ficha se mide con su propio alto (cqh) y ancho (cqw). */
 @media (max-aspect-ratio:1/1){
- #hubUI header{grid-template-columns:minmax(0,1fr) minmax(0,1fr);row-gap:6px}
- #hubUI .hbrand{grid-column:1/-1;grid-row:1}
- #hubUI .hlogo{height:clamp(56px,11vh,120px);max-width:72vw}
- #hubUI .hl{grid-column:1;grid-row:2}
- #hubUI .hr{grid-column:2;grid-row:2}
- #hubUI .hcards{flex-direction:column;max-width:560px;gap:clamp(5px,1vh,10px);overflow-y:auto;scrollbar-width:none}
- #hubUI .hcards::-webkit-scrollbar{display:none}
- .hcard{flex:1 0 0;min-height:clamp(76px,11vh,96px);height:auto;max-height:150px;align-self:stretch;flex-direction:row}
- .hcard .win{flex:0 0 40%}
- .hcard .plate{flex:1 1 0;min-width:0;align-items:flex-start;justify-content:center;text-align:left;padding:6px 10px;border-top:0;border-left:2px solid var(--cafe)}
- .hcard .plate b{font-size:clamp(.82rem,5.4cqw,1.2rem)}
- .hcard .plate i{font-size:clamp(.7rem,4.2cqw,.9rem)}
- .hcard .plate em{font-size:clamp(.68rem,4cqw,.84rem)}
- .hcard .plate u{width:auto;border-top:0;padding-top:0;font-size:clamp(.62rem,3.4cqw,.76rem)}
- .hcard .num{right:auto;left:6px;text-align:left}
+ #hubUI{gap:clamp(4px,1.2vh,12px);gap:clamp(4px,1.2dvh,12px)}
+ #hubUI header{display:flex;flex-direction:column;align-items:center;gap:clamp(3px,.8dvh,8px)}
+ #hubUI .hbrand{width:100%}
+ #hubUI .hlogo{height:clamp(44px,11vh,120px);height:clamp(44px,11dvh,120px);max-width:78vw}
+ #hubUI .hsub{margin-top:1px;font-size:clamp(.5rem,min(2.9vw,1.5dvh),.8rem);letter-spacing:.14em;white-space:nowrap}
+ #hubUI .hl,#hubUI .hr{display:contents}
+ #hubUI header{flex-wrap:wrap;flex-direction:row;justify-content:center;align-content:flex-start}
+ #hubUI .hbrand{flex:1 0 100%;order:-1}
+ #hubUI #btnReal{min-height:clamp(30px,5dvh,40px);padding-top:2px;padding-bottom:2px;font-size:clamp(.7rem,min(3.3vw,2dvh),.9rem)}
+ #hubUI #tools{gap:clamp(4px,1.4vw,10px)}
+ #hubUI #tools button{--btn:clamp(30px,min(9vw,5dvh),44px)}
+ #hubUI .hcards{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:repeat(5,minmax(0,1fr));max-width:560px;gap:clamp(4px,1dvh,10px);overflow:hidden;align-items:stretch}
+ .hcard{container-type:size;flex:none;min-height:0;height:100%;max-height:none;align-self:stretch;flex-direction:row}
+ .hcard .win{flex:0 0 38%}
+ .hcard .plate{flex:1 1 0;min-width:0;align-items:flex-start;justify-content:center;text-align:left;padding:2px 10px;gap:0;border-top:0;border-left:2px solid var(--cafe);overflow:hidden}
+ .hcard .plate b{font-size:max(11px,min(5.2cqw,21cqh,1.35rem))}
+ .hcard .plate i{font-size:max(9px,min(4.2cqw,14.5cqh,.95rem))}
+ .hcard .plate em{font-size:max(9px,min(4cqw,14cqh,.9rem))}
+ .hcard .plate u{width:auto;border-top:0;padding-top:0;margin-top:clamp(1px,2cqh,6px);font-size:max(8px,min(3.3cqw,10.5cqh,.78rem))}
+ .hcard .num{right:auto;left:6px;text-align:left;font-size:max(8px,min(3.4cqw,10cqh,.7rem))}
+ .hcard .win::before,.hcard .win::after{width:6px;height:6px}
+ @container (max-height:96px){.hcard .plate u{display:none}}
+ @container (max-height:52px){.hcard .plate i{display:none}}
  @container (max-width:118px){.hcard .plate i{display:block}}
-}
-@container (max-width:250px){
- @media (max-aspect-ratio:1/1){.hcard .plate u{display:none}}
+ #hubUI footer{gap:clamp(4px,1dvh,8px) 8px}
+ #hubUI footer .pbtn{min-height:clamp(34px,5.6dvh,44px);padding-top:2px;padding-bottom:2px}
+ #hubUI .hstatus{font-size:clamp(.6rem,min(3vw,1.7dvh),.78rem)}
 }
 /* celular acostado (poca altura): fichas sin la línea «entrar» y pie compacto */
 @media (orientation:landscape) and (max-height:480px){
@@ -75,20 +85,6 @@
  #hubUI .hlogo{height:clamp(34px,16vh,64px)}
  .hcard .plate u{display:none}
  #hubUI footer .pbtn{min-height:36px;padding-top:3px;padding-bottom:3px}
-}
-@media (max-aspect-ratio:1/1) and (max-width:420px){
- #hubUI header{grid-template-columns:minmax(0,1fr)}
- #hubUI .hl{grid-column:1;grid-row:2;justify-self:center}
- #hubUI .hr{grid-column:1;grid-row:3;justify-self:center}
-}
-@media (max-aspect-ratio:1/1) and (max-height:720px){
- #hubUI .hsub{display:none}
- #hubUI .hlogo{height:clamp(44px,9vh,80px)}
- .hcard{min-height:70px}
- .hcard .plate{padding:3px 10px;gap:0}
- .hcard .plate u{display:none}
- .hcard .plate b{font-size:clamp(.78rem,4.8cqw,1.05rem)}
- .hcard .plate i,.hcard .plate em{font-size:clamp(.64rem,3.6cqw,.8rem)}
 }
 @media (prefers-reduced-motion:reduce){.hcard,.pbtn{transition:none}}
 /* en el visor, el menú HTML se oculta: el menú colgado en el mundo (hubVr.ts) toma su lugar */
