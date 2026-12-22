@@ -1,4 +1,5 @@
 import type { AbstractMesh, BaseTexture } from "@babylonjs/core";
+import { medidorDe } from "./instrument";
 import type { GameContext } from "../context";
 import { setQuality } from "../atmosphere/quality";
 import { guardarFps, leerFps, recomendar, type FpsElegido, type Recomendacion } from "./ajustes";
@@ -67,12 +68,12 @@ function escena(ctx: GameContext): Record<string, unknown> {
     })
     .filter((t) => t.w > 0);
   texturas.sort((a, b) => b.mb - a.mb);
-  const en = ctx.engine as unknown as { _drawCalls?: { current: number } };
   return {
     mallasTotal: s.meshes.length,
     mallasActivas: activos.length,
     trianguloActivos: Math.round(tris),
-    llamadasDibujo: en._drawCalls?.current ?? null,
+    llamadasDibujo: medidorDe(ctx).llamadas(),
+    cuadrosLargos: medidorDe(ctx).largos(),
     materiales: s.materials.length,
     texturasTotal: texturas.length,
     memoriaTexturasMB: r1(texturas.reduce((a, t) => a + t.mb, 0)),

@@ -23,7 +23,9 @@ export async function setupPerf(ctx: GameContext): Promise<void> {
   }
 
   // Resolución dinámica: si tras cargar no se sostienen los cuadros por segundo, baja los píxeles de a poco (mínimo 720p).
-  let ra = 0, rn = 0, rt = 0;
+  // Y vuelve a subirlos (de a poco) si el equipo sostiene los cuadros con margen durante varias mediciones seguidas.
+  const capInicial = adapt.cap;
+  let ra = 0, rn = 0, rt = 0, holgura = 0;
   const objetivo = (): number => { const f = fpsMaximo(); return f > 0 && !isVisorActive() ? Math.min(f, 55) : 55; };
   ctx.onFrame((dt) => {
     rt += dt;
@@ -34,7 +36,11 @@ export async function setupPerf(ctx: GameContext): Promise<void> {
     if (f < objetivo() * 0.85 && adapt.cap > 1280 * 720) {
       adapt.cap = Math.max(1280 * 720, Math.round(adapt.cap * 0.75));
       st.fixPR();
-    }
+      holgura = 0;
+    } else if (f >= objetivo() * 0.97 && adapt.cap < capInicial) {
+      // 3 mediciones buenas seguidas (6 s) antes de subir, y solo 12 %: evita oscilar entre dos resoluciones
+      if (++holgura >= 3) { adapt.cap = Math.min(capInicial, Math.round(adapt.cap * 1.12)); st.fixPR(); holgura = 0; }
+    } else holgura = 0;
   });
 
   ctx.onFrame((dt) => {
