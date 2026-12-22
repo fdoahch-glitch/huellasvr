@@ -49,6 +49,7 @@ export async function setupVisual(ctx: GameContext): Promise<void> {
   const wanted = q === "1" || (q !== "0" && ctx.quality.name === "alta");
   let pp: PostProcess | null = null;
   let broken = false;
+  let lite = false;
 
   const isStereo = (): boolean => !!(window as unknown as { __stereo?: boolean }).__stereo;
 
@@ -61,7 +62,7 @@ export async function setupVisual(ctx: GameContext): Promise<void> {
           SHADER, SHADER, ["uPx", "uSharp", "uSat", "uCon"], null, 1, ctx.camera,
           Texture.BILINEAR_SAMPLINGMODE, ctx.engine, false, null, Constants.TEXTURETYPE_UNSIGNED_BYTE
         );
-        p.samples = 4;
+        p.samples = lite ? 1 : 4;
         p.onApplyObservable.add((effect) => {
           effect.setFloat2("uPx", 1 / p.width, 1 / p.height);
           effect.setFloat("uSharp", 0.45);
@@ -79,6 +80,7 @@ export async function setupVisual(ctx: GameContext): Promise<void> {
     }
   };
   S.postApply = apply;
+  S.postLite = (on: boolean): void => { lite = on; if (pp) pp.samples = on ? 1 : 4; };
   apply();
 
   const hook = (): CloudShadowHook | null => S.cloudShadow ?? (ctx as unknown as CloudShadowCtx).cloudShadow ?? null;
@@ -94,6 +96,7 @@ export async function setupVisual(ctx: GameContext): Promise<void> {
 
   ctx.onDispose(() => {
     S.postApply = null;
+    S.postLite = null;
     if (pp) pp.dispose(ctx.camera);
     pp = null;
   });

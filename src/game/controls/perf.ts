@@ -1,6 +1,7 @@
 import type { GameContext } from "../context";
 import { getState, isVisorActive } from "./state";
 import { adapt } from "./stereo";
+import { atmosState } from "../atmosphere/state";
 import { perfState } from "../shell/perfReport";
 import { fpsMaximo } from "../shell/ajustes";
 
@@ -22,25 +23,55 @@ export async function setupPerf(ctx: GameContext): Promise<void> {
     document.body.appendChild(box);
   }
 
-  // Resolución dinámica: si tras cargar no se sostienen los cuadros por segundo, baja los píxeles de a poco (mínimo 720p).
-  // Y vuelve a subirlos (de a poco) si el equipo sostiene los cuadros con margen durante varias mediciones seguidas.
-  const capInicial = adapt.cap;
-  let ra = 0, rn = 0, rt = 0, holgura = 0;
-  const objetivo = (): number => { const f = fpsMaximo(); return f > 0 && !isVisorActive() ? Math.min(f, 55) : 55; };
-  ctx.onFrame((dt) => {
-    rt += dt;
-    if (rt < 5 || dt > 0.5 || perfState.sinTope) return;          // espera a que termine la carga y se estabilice
-    ra += dt; rn++;
-    if (ra < 2) return;
-    const f = rn / ra; ra = 0; rn = 0;
-    if (f < objetivo() * 0.85 && adapt.cap > 1280 * 720) {
-      adapt.cap = Math.max(1280 * 720, Math.round(adapt.cap * 0.75));
-      st.fixPR();
-      holgura = 0;
-    } else if (f >= objetivo() * 0.97 && adapt.cap < capInicial) {
-      // 3 mediciones buenas seguidas (6 s) antes de subir, y solo 12 %: evita oscilar entre dos resoluciones
-      if (++holgura >= 3) { adapt.cap = Math.min(capInicial, Math.round(adapt.cap * 1.12)); st.fixPR(); holgura = 0; }
-    } else holgura = 0;
+  // Gobernador de resolución dinámica: mide los cuadros reales en ventanas de 1 s y ajusta los píxeles para sostener 60 fps.
+  // Baja rápido (en cuanto hay cuadros tardíos) y sube despacio (solo con holgura sostenida), sin volver a un nivel que ya falló.
+  // Si bajar píxeles no mejora nada, el límite es la CPU (JavaScript/llamadas de dibujo): no sigue bajando y lo anota.
+  // Último recurso en calidad alta: quita el multimuestreo (MSAA) del filtro final.
+  const S = atmosState(ctx);
+  const gob = perfState.gobierno;
+  gob.cap = adapt.cap;
+  const objetivo = (): number => { const f = fpsMaximo(); return f > 0 && !isVisorActive() ? Math.min(f, 60) : 60; };
+  let ventana = 0, nCuadros = 0, tardios = 0, picos = 0, tEspera = 0;
+  let buenas = 0, ultimaBajada = -99, fpsAntes = 0, inutiles = 0, bloqueoHasta = 0, subidaDesde = -99, capAntesSubida = adapt.cap;
+  let tPrev = performance.now();
+  ctx.onFrame((dt0, t) => {
+    const ahora = performance.now(), dt = (ahora - tPrev) / 1000;   // tiempo real entre cuadros (el dt del motor se corta en 0,1 s)
+    tPrev = ahora;
+    tEspera += dt0;
+    if (tEspera < 4 || perfState.sinTope) { ventana = 0; nCuadros = 0; tardios = 0; picos = 0; return; }   // espera a que termine la carga y se estabilice
+    if (dt > 0.5) picos++;
+    ventana += dt; nCuadros++;
+    const obj = objetivo(), ms = 1000 / obj;
+    if (dt * 1000 > ms * 1.25) tardios++;
+    if (ventana < 1) return;
+    const fps = nCuadros / ventana, frac = tardios / nCuadros;
+    const saltar = picos > 0;   // una pausa (cambio de pestaña, carga) no cuenta
+    ventana = 0; nCuadros = 0; tardios = 0; picos = 0;
+    if (saltar) return;
+    gob.fps = fps;
+    if (fps < obj * 0.92 || frac > 0.15) {
+      buenas = 0;
+      if (t - subidaDesde < 8 && adapt.cap > capAntesSubida) {      // la subida reciente falló: vuelve y no la reintenta por 45 s
+        adapt.cap = capAntesSubida; bloqueoHasta = t + 45; st.fixPR(); gob.cap = adapt.cap; return;
+      }
+      if (t - ultimaBajada < 1.8) return;                             // deja asentar el último cambio antes de medir de nuevo
+      if (ultimaBajada > 0 && fps < fpsAntes * 1.05) inutiles++; else inutiles = 0;
+      fpsAntes = fps;
+      if (inutiles >= 2) { gob.limite = "cpu"; return; }               // bajar píxeles ya no mejora: el cuello es CPU
+      if (adapt.cap > adapt.min * 1.02) {
+        const k = Math.max(0.62, Math.min(0.9, (fps / obj) * 1.04));
+        adapt.cap = Math.max(adapt.min, Math.round(adapt.cap * k));
+        ultimaBajada = t; st.fixPR(); gob.cap = adapt.cap;
+      } else if (ctx.quality.name === "alta" && !gob.lite && S.postLite) {
+        S.postLite(true); gob.lite = true; ultimaBajada = t;
+      } else gob.limite = gob.limite ?? "gpu";
+    } else if (fps >= obj * 0.97 && frac < 0.04) {
+      inutiles = 0;
+      if (++buenas >= 4 && adapt.cap < adapt.max && t > bloqueoHasta) {   // 4 s limpios seguidos antes de subir, y solo 12 %
+        capAntesSubida = adapt.cap; subidaDesde = t; buenas = 0;
+        adapt.cap = Math.min(adapt.max, Math.round(adapt.cap * 1.12)); st.fixPR(); gob.cap = adapt.cap;
+      }
+    } else buenas = 0;
   });
 
   ctx.onFrame((dt) => {

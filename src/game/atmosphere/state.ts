@@ -64,6 +64,8 @@ export interface AtmosState {
   /** Deseo del usuario sobre los efectos de pantalla completa (afilado/color final). */
   postUser: boolean;
   postApply: (() => void) | null;
+  /** Modo ligero del filtro final (sin multimuestreo): último recurso del gobernador de rendimiento. */
+  postLite: ((on: boolean) => void) | null;
   /** Exposicion base (ACES) sobre la que daynight aplica el oscurecimiento por lluvia. */
   exposure: number;
 }
@@ -82,6 +84,7 @@ export function atmosState(ctx: GameContext): AtmosState {
       cloudShadow: null,
       postUser: true,
       postApply: null,
+      postLite: null,
           exposure: 0.6  // bajo por defecto para equipos bajos; sube a 1 con ?exposure=1 si quieres
     };
     s.noTone.toneMappingEnabled = false;

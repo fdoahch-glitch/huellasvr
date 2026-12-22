@@ -32,7 +32,7 @@ export function createContext(canvas: HTMLCanvasElement, worldKey: string, engin
   const aaParam = new URLSearchParams(location.search).get("aa");
   const aa = aaParam ? aaParam === "1" : quality.name === "alta" && !/Android|iPhone|iPad|Mobi/i.test(navigator.userAgent);
   const eng = engine ?? new Engine(canvas, aa, {
-      alpha: false, stencil: false, antialias: aa, powerPreference: "low-power",
+      alpha: false, stencil: false, antialias: aa, powerPreference: /Android|iPhone|iPad|Mobi/i.test(navigator.userAgent) ? "low-power" : "high-performance",
     preserveDrawingBuffer: false, adaptToDeviceRatio: false
   });
 
