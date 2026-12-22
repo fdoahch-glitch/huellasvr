@@ -47,12 +47,13 @@ export async function setupHubHtml(
   const ui = document.createElement("div");
   ui.id = "hubUI";
   ui.innerHTML = `
-    <header><img class="hlogo" src="./img/logo.png" alt="Huellas VR"><p class="hsub">Elige un dinosaurio y camina por su mundo</p></header>
+    <header><img class="hlogo" src="./img/logo.png" alt="Huellas VR"><p class="hsub">Cuaderno de campo · Dinosaurios de Chile</p>
+      <p class="hrule" aria-hidden="true"><svg viewBox="0 0 120 14" width="120" height="14"><path d="M4 7h34M82 7h34" stroke="currentColor" stroke-width="1" opacity=".6"/><g fill="currentColor"><circle cx="46" cy="4.5" r="3"/><circle cx="46" cy="9.5" r="3"/><rect x="46" y="4.5" width="28" height="5"/><circle cx="74" cy="4.5" r="3"/><circle cx="74" cy="9.5" r="3"/></g></svg></p></header>
     <div class="hcards" id="hcards"></div>
     <footer>
-      <button id="hVisor" type="button"><span>🥽</span> Visor VR</button>
-      <button id="hCalidad" type="button"><span>⚙</span> Calidad: <b id="hQ"></b></button>
-      <button id="hUpdate" type="button" hidden><span>⬇</span> <b>Actualizar</b></button>
+      <button id="hVisor" type="button"><span>◎</span> Visor VR</button>
+      <button id="hCalidad" type="button"><span>⛏</span> Calidad: <b id="hQ"></b></button>
+      <button id="hUpdate" type="button" hidden><span>↓</span> <b>Actualizar</b></button>
     </footer>`;
   document.body.appendChild(ui);
   ctx.onDispose(() => { ui.remove(); document.body.classList.remove("hubnew"); });
@@ -80,7 +81,7 @@ export async function setupHubHtml(
     const el = document.createElement("button");
     el.type = "button";
     el.className = "hcard";
-    el.innerHTML = `<span class="win"></span>
+    el.innerHTML = `<span class="win"><s class="num">N.º ${String(i + 1).padStart(2, "0")}</s></span>
       <span class="plate"><b>${d?.name ?? c.dino}</b><i>${info?.sci ?? ""}</i><em>${c.sub} · ${info?.size ?? ""}</em><u>Entrar a su mundo</u></span>`;
     el.addEventListener("click", () => go(c.world));
     el.addEventListener("pointerenter", () => showcases[i]?.setExcited(true));

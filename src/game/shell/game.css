@@ -187,3 +187,38 @@ body.hubnew #hud #tools{top:max(10px,env(safe-area-inset-top))}
 #lookDown button{flex:1 1 0;min-height:46px;padding:8px 6px;font-size:clamp(.8rem,3.4vw,1rem);border-radius:999px!important;border:1px solid #efe4cc88!important;background:#2a1c12!important;color:#efe4cc!important;box-shadow:none!important;text-shadow:none!important;font-weight:600;cursor:pointer;white-space:nowrap}
 #lookDown button.on{background:linear-gradient(160deg,#e2b457,#b9812c)!important;color:#2a1608!important;border-color:#d1a14a!important}
 #lookDown button[data-id=home]{border-color:#d1a14a!important;color:#d1a14a!important}
+
+/* ===== v40 · Paleontólogo: cuaderno de campo, etiqueta de museo, ámbar y hueso (solo CSS, sin costo de GPU) ===== */
+#hubUI{--h-ambar:#e0a93c;--h-papel:#e9dcbc;--h-tinta:#2b1d12;
+ background:linear-gradient(180deg,#1a100a99 0%,#0000 24%,#0000 52%,#1a100ae6 100%)}
+#hubUI .hsub{font-size:clamp(.7rem,1.9vh,.9rem);letter-spacing:.22em;color:var(--h-papel);opacity:.95}
+#hubUI .hrule{margin:2px 0 0;color:var(--h-ambar);line-height:0}
+#hubUI .hrule svg{width:clamp(80px,16vh,120px);height:auto}
+.hcard{background:linear-gradient(180deg,#d8bf8a1c,#8a6a3a2e);border:1px solid #e9dcbc88!important;border-radius:10px!important;position:relative}
+.hcard:hover,.hcard:focus-visible{border-color:var(--h-ambar,#e0a93c)!important;background:linear-gradient(180deg,#e0a93c33,#8a6a3a40)}
+.hcard .win{position:relative;background:
+ linear-gradient(#e9dcbc22 1px,#0000 1px) 0 0/100% 25%,
+ linear-gradient(90deg,#e9dcbc22 1px,#0000 1px) 0 0/25% 100%,
+ radial-gradient(ellipse at 50% 95%,#e0a93c33,#0000 65%)}
+.hcard .win::before,.hcard .win::after{content:"";position:absolute;width:10px;height:10px;border:2px solid #e9dcbcaa;pointer-events:none}
+.hcard .win::before{top:5px;left:5px;border-right:0;border-bottom:0}
+.hcard .win::after{top:5px;right:5px;border-left:0;border-bottom:0}
+.hcard .num{position:absolute;top:4px;left:0;right:0;text-align:center;text-decoration:none;font-size:clamp(.55rem,1.4vh,.7rem);letter-spacing:.14em;color:var(--h-papel);opacity:.8;text-transform:uppercase;pointer-events:none}
+.hcard .plate{background:var(--h-papel);color:var(--h-tinta);border-top:2px solid #6b4a26;margin:0;border-radius:0 0 9px 9px}
+.hcard .plate b{color:var(--h-tinta)}
+.hcard .plate i{color:#4a3520;opacity:1}
+.hcard .plate em{color:#7a4a26;font-weight:600}
+.hcard .plate u{color:#7a3f12;border-top:1px dashed #7a4a2688}
+#hubUI footer button{background:var(--h-papel)!important;color:var(--h-tinta)!important;border:1px solid #6b4a26!important;border-radius:6px 14px 6px 14px!important;box-shadow:0 2px 0 #6b4a26!important}
+#hubUI footer button:hover,#hubUI footer button:focus-visible{background:#f4e9c9!important;border-color:var(--h-ambar)!important}
+#hubUI footer button span{opacity:1;color:#7a3f12}
+body.hubnew #hud #tools button,body.hubnew #hud #btnReal{background:var(--h-papel,#e9dcbc)!important;color:#2b1d12!important;border:1px solid #6b4a26!important}
+#loader #loadtext{color:#e9dcbc!important}
+#loader button,#loader button.primary{background:#e9dcbc!important;color:#2b1d12!important;border:1px solid #6b4a26!important;border-radius:6px 14px 6px 14px!important}
+#loader .bar #barfill{background:#e0a93c}
+@media (max-aspect-ratio:1/1){.hcard .num{font-size:.52rem;letter-spacing:.06em}.hcard .win::before,.hcard .win::after{width:6px;height:6px}}
+/* panel «mirar hacia abajo»: etiqueta de campo con costura */
+#lookDown{background:#e9dcbcf2;border:1px solid #6b4a26;box-shadow:0 0 0 4px #e9dcbcf2,0 0 0 5px #6b4a2688;outline:1px dashed #6b4a2688;outline-offset:-6px;border-radius:10px;color:#2b1d12}
+#lookDown button{background:#f4e9c9!important;color:#2b1d12!important;border:1px solid #6b4a26!important;border-radius:6px 14px 6px 14px!important;box-shadow:0 2px 0 #6b4a26!important}
+#lookDown button[data-id=home]{color:#7a3f12!important;border-color:#7a3f12!important}
+#lookDown button.on{background:linear-gradient(160deg,#e8b84c,#c58a2a)!important;color:#2b1608!important;border-color:#7a4a26!important}
