@@ -16,7 +16,7 @@ interface TodDef {
 export const TOD: Record<TimeOfDay, TodDef> = {
   dia: { dome: [1, 1, 1], hemi: 1, hc: null, sun: 1, sc: null, fog: null, star: 0, name: "☀️" },
   atardecer: { dome: [1, 0.7, 0.54], hemi: 0.8, hc: "#ffc79a", sun: 0.8, sc: "#ff9a55", fog: "#c88c64", star: 0, name: "🌅" },
-  noche: { dome: [0.1, 0.14, 0.28], hemi: 0.3, hc: "#7a90d4", sun: 0.12, sc: "#8fa4ff", fog: "#0e1526", star: 1, name: "🌙" }
+  noche: { dome: [0.035, 0.055, 0.14], hemi: 0.3, hc: "#7a90d4", sun: 0.12, sc: "#8fa4ff", fog: "#0e1526", star: 1, name: "🌙" }
 };
 
 const TODS: TimeOfDay[] = ["dia", "atardecer", "noche"];
@@ -96,7 +96,7 @@ export async function setupDayNight(ctx: GameContext): Promise<void> {
   stars.setEnabled(false);
   const starMat = unlitMaterial(ctx, "starsMat", null);
   starMat.pointsCloud = true;
-  starMat.pointSize = 1.6;
+  starMat.pointSize = 2.4;
   starMat.disableDepthWrite = true;
   starMat.transparencyMode = Material.MATERIAL_ALPHABLEND;
   starMat.alpha = 0;
@@ -195,10 +195,10 @@ export async function setupDayNight(ctx: GameContext): Promise<void> {
 
     const showStars = S.star > 0.02;
     sk?.setStars(S.star);
-    stars.setEnabled(showStars && !sk);
+    stars.setEnabled(showStars && R < 0.97);
     moon.setEnabled(showStars);
-    starMat.alpha = S.star;
-    moonMat.alpha = S.star;
+    starMat.alpha = S.star * (1 - R); // las nubes tapan estrellas y luna
+    moonMat.alpha = S.star * (1 - 0.9 * R);
 
     const raining = R > 0.03;
     rain.setEnabled(raining);
