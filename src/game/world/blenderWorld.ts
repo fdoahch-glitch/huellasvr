@@ -92,8 +92,8 @@ export async function setupBlenderWorld(ctx: GameContext): Promise<void> {
     if (!esTerreno && !/montanas|cauce|barra|agua/i.test(m.name)) {
       if (r < 1.2) m.addLODLevel(75 * lejos, null);
       else if (r < 4) m.addLODLevel(170 * lejos, null);
-      // celular: los árboles (cientos de miles de triángulos de hojas y corteza) dejan de dibujarse muy lejos, ya casi dentro de la niebla
-      else if (esMovil() && r < 14) m.addLODLevel(230 * lejos, null);
+      // celular: los árboles (cientos de miles de triángulos de hojas y corteza) dejan de dibujarse muy lejos; sin niebla, a 420 m para que no se note
+      else if (esMovil() && r < 14) m.addLODLevel(420 * lejos, null);
     }
     m.freezeWorldMatrix();
     m.doNotSyncBoundingInfo = true;
