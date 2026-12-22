@@ -1,60 +1,65 @@
-/* Huellas VR · v39 · caché persistente (Service Worker)
-   - "huellas-static": modelos, imágenes y librería Babylon. Se conserva entre versiones.
-     Si cambias un archivo, cambia su ?v= en index.html y se descargará el nuevo.
-   - "huellas-app-N": index.html, css y js. Se renueva en cada versión (sube APP_VER). */
-const APP_VER = 39, APP = 'huellas-app-' + APP_VER, STATIC = 'huellas-static';
-const SHELL = ['./', 'index.html', 'css/game.css', 'js/main.js', 'img/logo.png', 'img/home.jpg'];
+/* Huellas VR · caché de modelos e imágenes con huella (hash).
+   - Cada archivo se guarda con su huella (?h=…): si el archivo cambia, la huella cambia y se descarga de nuevo.
+   - Solo se guarda lo que pide el botón Actualizar (mensaje "descargar"); el resto va siempre por la red.
+   - Reemplaza al Service Worker antiguo (v39), que guardaba para siempre y mostraba arte viejo. */
+const CACHE = 'huellas-assets-v2';
+const KEY = (f) => f.u + '?h=' + f.h;
+let mapa = null; // pathname -> clave en caché
 
-self.addEventListener('install', e => {
+const cargarMapa = async () => {
+  if (mapa) return mapa;
+  mapa = new Map();
+  try {
+    const r = await (await caches.open(CACHE)).match('manifest.json');
+    if (r) for (const f of (await r.json()).files) mapa.set(new URL(f.u, self.registration.scope).pathname, KEY(f));
+  } catch (e) { /* sin manifiesto */ }
+  return mapa;
+};
+
+self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', (e) => {
   e.waitUntil((async () => {
-    const c = await caches.open(APP);
-    await Promise.all(SHELL.map(u => c.add(u).catch(() => { })));   // si un archivo falla, no se cancela la instalación
-    await self.skipWaiting();
-  })());
-});
-self.addEventListener('activate', e => {
-  e.waitUntil((async () => {
-    for (const k of await caches.keys()) if (k.startsWith('huellas-app-') && k !== APP) await caches.delete(k);
+    for (const k of await caches.keys()) if (k !== CACHE) await caches.delete(k); // cachés de versiones antiguas
     await self.clients.claim();
   })());
 });
 
-const isStatic = u => /\.(glb|jpg|jpeg|png|webp|woff2?|mp3|ogg)$/i.test(u.pathname) || /aframe\.min\.js$/.test(u.pathname);
-const put = async (name, req, res) => { try { if (res && res.ok && res.status === 200) await (await caches.open(name)).put(req, res.clone()); } catch (e) { } };   // si no hay espacio, se ignora
-
-self.addEventListener('fetch', e => {
-  const req = e.request; if (req.method !== 'GET') return;
-  const u = new URL(req.url); if (u.origin !== location.origin || req.headers.has('range')) return;
-  if (u.pathname.endsWith('/sw.js')) return;
-
-  // Modelos, imágenes y librería: primero la caché (instantáneo); si no está, red y se guarda.
-  if (isStatic(u)) {
-    e.respondWith((async () => {
-      const hit = await caches.match(req, { cacheName: STATIC }); if (hit) return hit;
-      const res = await fetch(req); e.waitUntil(put(STATIC, req, res)); return res;
-    })()); return;
-  }
-  // JS y CSS con ?v=NN: la versión va en la dirección, así que la caché es segura.
-  if (/\.(js|css)$/.test(u.pathname) && u.searchParams.has('v')) {
-    e.respondWith((async () => {
-      const hit = await caches.match(req, { cacheName: APP }); if (hit) return hit;
-      const res = await fetch(req); e.waitUntil(put(APP, req, res)); return res;
-    })()); return;
-  }
-  // Página (index.html): primero la red (para ver actualizaciones); si tarda más de 2,5 s o no hay internet, la copia guardada.
+self.addEventListener('fetch', (e) => {
+  const req = e.request;
+  if (req.method !== 'GET' || req.headers.has('range')) return;
+  const u = new URL(req.url);
+  if (u.origin !== location.origin) return;
   e.respondWith((async () => {
-    const cache = await caches.open(APP), key = req.mode === 'navigate' ? req : req;
-    const net = fetch(req).then(res => { e.waitUntil(put(APP, req, res)); return res; });
-    try { return await Promise.race([net, new Promise((_, no) => setTimeout(() => no(), 2500))]); }
-    catch (err) { const hit = (await cache.match(req, { ignoreSearch: false })) || (await cache.match(req, { ignoreSearch: true })) || (await cache.match('index.html')); return hit || net; }
+    const m = await cargarMapa(), k = m.get(u.pathname);
+    if (k) { const hit = await (await caches.open(CACHE)).match(k); if (hit) return hit; }
+    return fetch(req);
   })());
 });
 
-// La página puede pedir descargar en segundo plano lo que se usará después (modelos de los otros mundos)
-self.addEventListener('message', e => {
-  const d = e.data || {}; if (d.type !== 'prefetch' || !Array.isArray(d.urls)) return;
+const avisar = async (msg) => { for (const c of await self.clients.matchAll()) c.postMessage(msg); };
+
+self.addEventListener('message', (e) => {
+  const d = e.data || {};
+  if (d.type !== 'descargar' || !d.manifest) return;
   e.waitUntil((async () => {
-    const c = await caches.open(STATIC);
-    for (const u of d.urls) { try { if (await c.match(u)) continue; const res = await fetch(u); await put(STATIC, new Request(u), res); } catch (err) { } }
+    const man = d.manifest, c = await caches.open(CACHE);
+    const total = man.files.reduce((a, f) => a + f.s, 0);
+    let hecho = 0, fallos = 0;
+    for (const f of man.files) {
+      const k = KEY(f);
+      if (await c.match(k)) { hecho += f.s; continue; }
+      try {
+        const res = await fetch(new URL(f.u, self.registration.scope).href, { cache: 'reload' });
+        if (!res.ok || res.status !== 200) throw new Error(String(res.status));
+        await c.put(k, res);
+      } catch (err) { fallos++; }
+      hecho += f.s;
+      await avisar({ type: 'progreso', hecho, total });
+    }
+    const vigentes = new Set(man.files.map(KEY));
+    for (const r of await c.keys()) { const n = new URL(r.url); if (n.pathname.endsWith('manifest.json')) continue; if (![...vigentes].some((v) => r.url.endsWith(v))) await c.delete(r); }
+    if (!fallos) await c.put('manifest.json', new Response(JSON.stringify(man)));
+    mapa = null;
+    await avisar({ type: 'listo', build: man.build, fallos });
   })());
 });

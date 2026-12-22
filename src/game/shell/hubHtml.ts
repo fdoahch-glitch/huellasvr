@@ -62,6 +62,7 @@ export async function setupHubHtml(
   if (esApp()) {
     bUp.hidden = false;
     bUp.addEventListener("click", () => void actualizarApp((t) => { bUp.querySelector("b")!.textContent = t; }));
+    if (new URLSearchParams(location.search).get("autoupdate") === "1") bUp.click();
   }
   const wrap = ui.querySelector<HTMLElement>("#hcards")!;
   const showcases: (ShowcaseHandle | null)[] = [];
