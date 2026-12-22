@@ -1,7 +1,8 @@
-import { Quaternion, UniversalCamera, Vector3, Viewport } from "@babylonjs/core";
+import { PostProcess, Quaternion, UniversalCamera, Vector3, Viewport } from "@babylonjs/core";
 import type { GameContext } from "../context";
 import { checkSensors } from "./sensors";
 import { ensureEl, getState, setVisorActive } from "./state";
+import { crearLente, lenteActiva } from "./lente";
 
 const IPD = 0.064;
 
@@ -33,6 +34,7 @@ export async function setupStereo(ctx: GameContext): Promise<void> {
   };
   const eyeL = mkEye("eyeL", new Viewport(0, 0, 0.5, 1));
   const eyeR = mkEye("eyeR", new Viewport(0.5, 0, 0.5, 1));
+  const lentes: PostProcess[] = [];
   const right = new Vector3();
   const syncEyes = (): void => {
     const cam = ctx.camera;
@@ -75,6 +77,7 @@ export async function setupStereo(ctx: GameContext): Promise<void> {
     setVisorActive(true);
     syncEyes();
     scene.activeCameras = [eyeL, eyeR];
+    if (lenteActiva() && !lentes.length) lentes.push(crearLente(eyeL), crearLente(eyeR));
     hud()?.classList.add("hidden");
     ensureEl("exitHint", EXIT_HTML).classList.remove("hidden");
     try {
@@ -95,6 +98,7 @@ export async function setupStereo(ctx: GameContext): Promise<void> {
     setVisorActive(false);
     scene.activeCameras = [];
     scene.activeCamera = ctx.camera;
+    for (const l of lentes.splice(0)) l.dispose();
     document.getElementById("exitHint")?.classList.add("hidden");
     document.getElementById("rotate")?.classList.add("hidden");
     hud()?.classList.remove("hidden");
