@@ -62,6 +62,23 @@ function detailTexture(scene: Scene, rep: number): RawTexture {
   return t;
 }
 
+/** Mapa de detalle real (CC0) por especie, empaquetado como el procedural (R color, G/A normal, B rugosidad). Ver CREDITS.md. */
+const PIEL: Record<string, string> = {
+  arackar: "piel_cuero", atacamatitan: "piel_cuero",        // titanosaurios: piel gruesa y arrugada
+  stegouros: "piel_escamas", gonkoken: "piel_lagarto", chilesaurus: "piel_lagarto"
+};
+
+function detailReal(ctx: GameContext, src: string, rep: number): Texture | null {
+  const base = (src.split("/").pop() ?? "").replace(/\.glb.*$/, "").replace(/^lo_/, "");
+  const f = PIEL[base];
+  if (!f) return null;
+  const t = new Texture(ctx.asset(`models/detail/${f}.png?v=1`), ctx.scene, false, false, Texture.TRILINEAR_SAMPLINGMODE);
+  t.wrapU = t.wrapV = Texture.WRAP_ADDRESSMODE;
+  t.uScale = t.vScale = rep * 0.5;
+  t.anisotropicFilteringLevel = 4;
+  return t;
+}
+
 /** En celular se usan solo las texturas originales del modelo: sin detalle extra ni 2K (menos GPU, menos memoria, sin riesgo de texturas en blanco). */
 const MOVIL = /Android|iPhone|iPad|Mobi/i.test(navigator.userAgent);
 
@@ -77,7 +94,7 @@ export function skinContainer(ctx: GameContext, container: AssetContainer, src: 
       for (const t of m.getActiveTextures()) t.anisotropicFilteringLevel = A;
       if (m.albedoTexture && !MOVIL) {
         const d = m.detailMap;
-        d.texture = detailTexture(ctx.scene, rep);
+        d.texture = detailReal(ctx, src, rep) ?? detailTexture(ctx.scene, rep);
         d.diffuseBlendLevel = 1;
         d.roughnessBlendLevel = 1;
         d.bumpLevel = q === "baja" ? 0 : 1;
