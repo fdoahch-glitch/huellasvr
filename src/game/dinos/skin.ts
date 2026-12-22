@@ -1,4 +1,4 @@
-import { PBRMaterial, type AssetContainer } from "@babylonjs/core";
+import { EquiRectangularCubeTexture, PBRMaterial, type AssetContainer, type BaseTexture } from "@babylonjs/core";
 import type { GameContext } from "../context";
 
 /* ---------- Piel de dinosaurio ----------
@@ -7,6 +7,26 @@ import type { GameContext } from "../context";
    del modelo (color, normal, metal/rugosidad). Por eso aquí no hay mapa de detalle ni texturas 2K aparte:
    menos GPU, menos descarga y se ve igual en celular. Aquí solo se afina el filtrado anisotrópico.
    ?skin=0 lo desactiva. Créditos y licencias: docs/creditos-texturas.md. */
+
+const envPorEscena = new WeakMap<object, BaseTexture>();
+
+/**
+ * Luz de entorno solo para los dinosaurios (calidad alta). Aplicarla a los ~60 materiales del mundo costaba ~12 fps en el
+ * Mali; limitada a 5 pieles (un solo muestreo de cubo pequeño de 64 px) da brillo suave en piel y ojos. ?ibl=0 la apaga.
+ */
+function entornoDinos(ctx: GameContext): BaseTexture | null {
+  if (ctx.quality.name !== "alta" || !ctx.world.panorama || new URLSearchParams(location.search).get("ibl") === "0") return null;
+  let t = envPorEscena.get(ctx.scene);
+  if (!t) {
+    try {
+      t = new EquiRectangularCubeTexture(ctx.asset(ctx.world.panorama), ctx.scene, 64);
+      envPorEscena.set(ctx.scene, t);
+      const e = t;
+      ctx.onDispose(() => { e.dispose(); envPorEscena.delete(ctx.scene); });
+    } catch (e) { console.warn("ibl dinos", e); return null; }
+  }
+  return t;
+}
 
 export function skinContainer(ctx: GameContext, container: AssetContainer, _src: string, _len: number): void {
   if (new URLSearchParams(location.search).get("skin") === "0") return;
@@ -17,6 +37,8 @@ export function skinContainer(ctx: GameContext, container: AssetContainer, _src:
     for (const m of container.materials) {
       if (!(m instanceof PBRMaterial)) continue;
       for (const t of m.getActiveTextures()) t.anisotropicFilteringLevel = A;
+      const env = entornoDinos(ctx);
+      if (env) { m.reflectionTexture = env; m.environmentIntensity = 0.45; }
     }
   } catch (e) {
     console.warn("skin", e);
