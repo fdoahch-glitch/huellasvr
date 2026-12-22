@@ -36,6 +36,19 @@ export async function setupRealism(ctx: GameContext): Promise<void> {
   cc.globalSaturation = 24;
   ipc.colorCurves = cc;
   ipc.colorCurvesEnabled = true;
+  // Viñeta suave (en el mismo shader, casi sin costo): oscurece los bordes y centra la mirada. Se apaga en el modo visor
+  // porque con dos vistas lado a lado la viñeta no se reparte por ojo.
+  const conViñeta = new URLSearchParams(location.search).get("vig") !== "0";
+  ipc.vignetteEnabled = conViñeta;
+  const alEntrar = (): void => { ipc.vignetteEnabled = false; };
+  const alSalir = (): void => { ipc.vignetteEnabled = conViñeta; };
+  ctx.events.addEventListener("enter-vr", alEntrar);
+  ctx.events.addEventListener("exit-vr", alSalir);
+  ctx.onDispose(() => { ctx.events.removeEventListener("enter-vr", alEntrar); ctx.events.removeEventListener("exit-vr", alSalir); });
+  ipc.vignetteWeight = 1.1;
+  ipc.vignetteStretch = 0.1;
+  ipc.vignetteCameraFov = 0.6;
+  ipc.vignetteBlendMode = ImageProcessingConfiguration.VIGNETTEMODE_MULTIPLY;
   ipc.isEnabled = true;
   S.exposure = EXPOSURE;
 
