@@ -1,0 +1,95 @@
+/* =====================================================================
+   Menú de inicio (hubHtml.ts): cuaderno de campo.
+   Horizontal: 5 fichas en fila. Vertical: 5 fichas apiladas (foto a la izquierda, datos a la derecha).
+   El texto se mide con unidades de contenedor (cqw): nunca se corta ni se solapa.
+   ===================================================================== */
+#hubUI{position:fixed;inset:0;z-index:5;box-sizing:border-box;display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:clamp(6px,1.6vh,14px);
+ padding:calc(var(--st) + var(--pad)) calc(var(--sr) + var(--pad)) calc(var(--sb) + var(--pad)) calc(var(--sl) + var(--pad));
+ pointer-events:none;color:var(--papel);font-family:var(--serif);
+ background:linear-gradient(180deg,#1a100acc 0%,#0000 30%,#0000 55%,#1a100aee 100%)}
+#hubUI>*{pointer-events:auto}
+
+/* cabecera: [tamaño real] [logo] [herramientas] */
+#hubUI header{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:8px}
+#hubUI .hbrand{grid-column:2;text-align:center}
+#hubUI .hlogo{display:block;margin:0 auto;height:clamp(40px,15vh,120px);width:auto;max-width:44vw;object-fit:contain;filter:drop-shadow(0 4px 10px #0009)}
+#hubUI .hsub{margin:2px 0 0;font-size:clamp(.62rem,1.8vh,.86rem);letter-spacing:.22em;text-transform:uppercase;color:var(--papel);text-shadow:0 1px 3px #000}
+#hubUI .hl{grid-column:1;justify-self:start}
+#hubUI .hr{grid-column:3;justify-self:end}
+#hubUI #btnReal{position:static;white-space:nowrap;min-height:clamp(34px,9vmin,44px);font-size:clamp(.72rem,2.3vmin,.9rem)}
+#hubUI #tools{flex-direction:row}
+#hubUI #tools button{--btn:clamp(32px,8.6vmin,44px)}
+
+/* fichas */
+#hubUI .hcards{display:flex;justify-content:center;align-items:stretch;gap:clamp(8px,1.5vw,18px);width:100%;max-width:1280px;margin:0 auto;min-height:0}
+.hcard{container-type:inline-size;box-sizing:border-box;flex:1 1 0;min-width:0;height:100%;max-height:440px;align-self:center;display:flex;flex-direction:column;padding:0;overflow:hidden;position:relative;
+ text-align:center;color:var(--papel);cursor:pointer;background:linear-gradient(180deg,#d8bf8a10,#8a6a3a1c);border:1px solid #e9dcbc88;border-radius:10px;
+ transition:transform .2s ease,border-color .2s ease,background .2s ease}
+.hcard:hover,.hcard:focus-visible{transform:translateY(-4px);border-color:var(--ambar);background:linear-gradient(180deg,#e0a93c33,#8a6a3a40);outline:none}
+.hcard:active{transform:scale(.985)}
+.hcard .win{position:relative;display:block;flex:1 1 0;min-height:0;
+ background:linear-gradient(#e9dcbc1c 1px,#0000 1px) 0 0/100% 25%,linear-gradient(90deg,#e9dcbc1c 1px,#0000 1px) 0 0/25% 100%,radial-gradient(ellipse at 50% 90%,#f1c87038,#0000 70%)}
+.hcard .win::before,.hcard .win::after{content:"";position:absolute;top:5px;width:9px;height:9px;border:2px solid #e9dcbcaa;pointer-events:none}
+.hcard .win::before{left:5px;border-right:0;border-bottom:0}
+.hcard .win::after{right:5px;border-left:0;border-bottom:0}
+.hcard .num{position:absolute;top:5px;left:0;right:0;text-decoration:none;font-size:clamp(.5rem,4.6cqw,.7rem);letter-spacing:.14em;text-transform:uppercase;color:var(--papel);opacity:.85;pointer-events:none}
+.hcard .plate{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:2px;padding:clamp(5px,1.1vh,10px) clamp(4px,3cqw,10px) clamp(6px,1.2vh,12px);
+ color:var(--tinta);background:var(--papel);border-top:2px solid var(--cafe)}
+.hcard .plate b{max-width:100%;font-size:clamp(.56rem,8.6cqw,1.25rem);font-weight:700;letter-spacing:.02em;text-transform:uppercase;white-space:nowrap;line-height:1.15}
+.hcard .plate i{font-size:clamp(.56rem,7cqw,.9rem);line-height:1.2;color:#4a3520;text-wrap:balance}
+.hcard .plate em{font-size:clamp(.54rem,6.6cqw,.82rem);font-style:normal;font-weight:700;line-height:1.2;color:#7a4a26;text-wrap:balance}
+.hcard .plate u{margin-top:4px;padding-top:3px;width:100%;text-decoration:none;font-size:clamp(.52rem,6cqw,.78rem);letter-spacing:.06em;text-transform:uppercase;white-space:nowrap;color:var(--rojizo);border-top:1px dashed #7a4a2688}
+@container (max-width:118px){.hcard .plate i{display:none}}
+@container (max-width:92px){.hcard .plate u{display:none}}
+
+/* pie */
+#hubUI footer{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px 10px;min-width:0}
+#hubUI footer .pbtn{white-space:nowrap}
+#hubUI .hstatus{flex:1 0 100%;margin:0;text-align:center;font-size:clamp(.66rem,2vmin,.78rem);color:var(--papel);opacity:.9;text-shadow:0 1px 3px #000}
+
+/* vertical: fichas apiladas, foto a la izquierda y datos a la derecha */
+@media (max-aspect-ratio:1/1){
+ #hubUI header{grid-template-columns:minmax(0,1fr) minmax(0,1fr);row-gap:6px}
+ #hubUI .hbrand{grid-column:1/-1;grid-row:1}
+ #hubUI .hlogo{height:clamp(56px,11vh,120px);max-width:72vw}
+ #hubUI .hl{grid-column:1;grid-row:2}
+ #hubUI .hr{grid-column:2;grid-row:2}
+ #hubUI .hcards{flex-direction:column;max-width:560px;gap:clamp(5px,1vh,10px);overflow-y:auto;scrollbar-width:none}
+ #hubUI .hcards::-webkit-scrollbar{display:none}
+ .hcard{flex:1 0 0;min-height:clamp(76px,11vh,96px);height:auto;max-height:150px;align-self:stretch;flex-direction:row}
+ .hcard .win{flex:0 0 40%}
+ .hcard .plate{flex:1 1 0;min-width:0;align-items:flex-start;justify-content:center;text-align:left;padding:6px 10px;border-top:0;border-left:2px solid var(--cafe)}
+ .hcard .plate b{font-size:clamp(.82rem,5.4cqw,1.2rem)}
+ .hcard .plate i{font-size:clamp(.7rem,4.2cqw,.9rem)}
+ .hcard .plate em{font-size:clamp(.68rem,4cqw,.84rem)}
+ .hcard .plate u{width:auto;border-top:0;padding-top:0;font-size:clamp(.62rem,3.4cqw,.76rem)}
+ .hcard .num{right:auto;left:6px;text-align:left}
+ @container (max-width:118px){.hcard .plate i{display:block}}
+}
+@container (max-width:250px){
+ @media (max-aspect-ratio:1/1){.hcard .plate u{display:none}}
+}
+/* celular acostado (poca altura): fichas sin la línea «entrar» y pie compacto */
+@media (orientation:landscape) and (max-height:480px){
+ #hubUI .hsub{display:none}
+ #hubUI .hlogo{height:clamp(34px,16vh,64px)}
+ .hcard .plate u{display:none}
+ #hubUI footer .pbtn{min-height:36px;padding-top:3px;padding-bottom:3px}
+}
+@media (max-aspect-ratio:1/1) and (max-width:420px){
+ #hubUI header{grid-template-columns:minmax(0,1fr)}
+ #hubUI .hl{grid-column:1;grid-row:2;justify-self:center}
+ #hubUI .hr{grid-column:1;grid-row:3;justify-self:center}
+}
+@media (max-aspect-ratio:1/1) and (max-height:720px){
+ #hubUI .hsub{display:none}
+ #hubUI .hlogo{height:clamp(44px,9vh,80px)}
+ .hcard{min-height:70px}
+ .hcard .plate{padding:3px 10px;gap:0}
+ .hcard .plate u{display:none}
+ .hcard .plate b{font-size:clamp(.78rem,4.8cqw,1.05rem)}
+ .hcard .plate i,.hcard .plate em{font-size:clamp(.64rem,3.6cqw,.8rem)}
+}
+@media (prefers-reduced-motion:reduce){.hcard,.pbtn{transition:none}}
+/* en el visor, el menú HTML se oculta: el menú colgado en el mundo (hubVr.ts) toma su lugar */
+body.hubvr #hubUI{display:none}
