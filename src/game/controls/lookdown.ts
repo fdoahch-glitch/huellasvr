@@ -3,7 +3,7 @@ import type { GameContext, Hotspot, TimeOfDay } from "../context";
 import { setTimeOfDay, toggleRain } from "../atmosphere";
 import { eyePos, forward3, getState } from "./state";
 
-/** Mirar hacia abajo muestra «Volver al inicio», la hora del día (día, atardecer, noche) y lluvia sí/no.
+/** Mirar hacia abajo muestra «Volver al inicio», la hora del día (amanecer, día, atardecer, noche) y lluvia sí/no.
  *  Pantalla normal: panel HTML abajo. Modo visor (pantalla partida): panel 3D a los pies, activado con mirada fija. */
 
 const SHOW_Y = -0.72;   // componente vertical de la mirada (≈ 46° bajo el horizonte)
@@ -15,11 +15,11 @@ export async function setupLookDown(ctx: GameContext): Promise<void> {
   if (ctx.world.hub) return;
   const st = getState(ctx);
   const goHome = (): void => { ctx.events.dispatchEvent(new CustomEvent("go-home")); };
-  const tods: [TimeOfDay, string][] = [["dia", "☀ Día"], ["atardecer", "🌅 Atardecer"], ["noche", "🌙 Noche"]];
+  const tods: [TimeOfDay, string][] = [["amanecer", "🌄 Alba"], ["dia", "☀ Día"], ["atardecer", "🌅 Tarde"], ["noche", "🌙 Noche"]];
   const defs: BtnDef[] = [
     { id: "home", label: "⌂ Volver al inicio", w: 1, row: 0, col: 0, cols: 1, secs: 2.2, run: goHome },
     ...tods.map(([m, label], i): BtnDef => ({
-      id: m, label, w: 1, row: 1, col: i, cols: 3, secs: 1.6, run: () => setTimeOfDay(ctx, m), active: () => ctx.env.mode === m
+      id: m, label, w: 1, row: 1, col: i, cols: 4, secs: 1.6, run: () => setTimeOfDay(ctx, m), active: () => ctx.env.mode === m
     })),
     { id: "rain", label: "", w: 1, row: 2, col: 0, cols: 1, secs: 1.6, run: () => { toggleRain(ctx); }, active: () => ctx.env.rainOn }
   ];
@@ -50,7 +50,7 @@ export async function setupLookDown(ctx: GameContext): Promise<void> {
   /* ---------- Panel 3D (modo visor) ---------- */
   const root = new TransformNode("lookDownRoot", ctx.scene);
   root.setEnabled(false);
-  const PW = 0.34, PH = 0.12, GAP = 0.02;
+  const PW = 0.28, PH = 0.12, GAP = 0.02;
   interface Btn3 { d: BtnDef; mesh: Mesh; tex: DynamicTexture; hover: boolean }
   const btns3: Btn3[] = [];
   const paint3 = (b: Btn3): void => {
@@ -70,11 +70,11 @@ export async function setupLookDown(ctx: GameContext): Promise<void> {
   };
   const hotspots: Hotspot[] = [];
   for (const d of defs) {
-    const wUnits = d.cols === 1 ? 3 : 1;
+    const wUnits = d.cols === 1 ? 4 : 1;
     const width = PW * wUnits + GAP * (wUnits - 1);
     const mesh = MeshBuilder.CreatePlane("ld-" + d.id, { width, height: PH }, ctx.scene);
     mesh.parent = root;
-    const x = d.cols === 1 ? 0 : (d.col - 1) * (PW + GAP);
+    const x = d.cols === 1 ? 0 : (d.col - (d.cols - 1) / 2) * (PW + GAP);
     mesh.position.set(x, (1 - d.row) * (PH + GAP), 0);
     mesh.renderingGroupId = 1;
     const tex = new DynamicTexture("ld-tex-" + d.id, { width: 256 * wUnits, height: 128 }, ctx.scene, true);

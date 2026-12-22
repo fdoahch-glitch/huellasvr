@@ -16,6 +16,7 @@ import bpy
 from mathutils import Vector
 
 sys.path.insert(0, str(Path(__file__).parent))
+import ao  # noqa: E402
 import flora_gen as fg  # noqa: E402
 import world1_terreno as wt  # noqa: E402
 
@@ -195,6 +196,13 @@ def crear_prototipos():
     for k in ("roca", "roca_peq", "roca_alta", "guijarro", "cerro"):
         for me in P[k]:
             me.materials.append(roc)
+    if AO["activo"]:
+        # Oclusión ambiental horneada en el color de vértice (sin texturas nuevas ni GPU extra): copas, arbustos y rocas
+        fuerza = {"roca": 0.55, "roca_peq": 0.5, "roca_alta": 0.55, "guijarro": 0.4, "cerro": 0.4}
+        for k, lista in P.items():
+            for me in lista:
+                m = ao.hornear_ao(me, fuerza=fuerza.get(k, 0.5), muestras=AO["muestras"])
+                print(f"[ao] {k}/{me.name}: AO medio {m if m is None else round(m, 3)}")
     return P
 
 
@@ -243,6 +251,7 @@ ANCHO_MALLA = {"roca": 2.1, "roca_peq": 2.1, "roca_alta": 1.6, "guijarro": 2.1}
 
 DENSIDAD = {"alta": 1.0, "media": 0.7, "baja": 0.4}
 CAL = {"nombre": "alta"}
+AO = {"activo": True, "muestras": 14}
 
 
 def colocar(P, datos):
@@ -520,6 +529,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--render", action="store_true")
     ap.add_argument("--sin-horneado", action="store_true")
+    ap.add_argument("--sin-ao", action="store_true", help="no hornea la oclusión ambiental en el color de vértice (para comparar)")
     ap.add_argument("--samples", type=int, default=48)
     ap.add_argument("--subdiv", type=int, default=1)
     ap.add_argument("--mundo", default="atacamatitan")
@@ -531,6 +541,7 @@ def main():
     if a.calidad == "movil":
         a.calidad = "alta"
     CAL["nombre"] = a.calidad
+    AO["activo"] = not a.sin_ao
     fg.set_calidad(a.calidad)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     cfg = json.loads((RAIZ / "src/data/worlds.generated.json").read_text())["PUB"][a.mundo]

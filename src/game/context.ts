@@ -12,7 +12,7 @@ import type {
 } from "@babylonjs/core";
 import type { Quality, WorldConfig } from "./config";
 
-export type TimeOfDay = "dia" | "atardecer" | "noche";
+export type TimeOfDay = "dia" | "atardecer" | "noche" | "amanecer";
 
 export interface DinoAgent {
   id: string;
@@ -28,6 +28,8 @@ export interface DinoAgent {
   /** Campos opcionales que rellena el módulo de dinosaurios. */
   name?: string;
   ready?: boolean;
+  /** Bramido: boca abierta y cabeza alzada durante `s` segundos. */
+  roar?(s: number): void;
   /** Malla invisible (cilindro) para apuntar/tocar al dinosaurio; metadata.dino = este agente. */
   hit?: AbstractMesh | null;
   /** Abre la ficha delante del jugador. */
