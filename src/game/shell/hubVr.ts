@@ -1,4 +1,4 @@
-import { Color3, DynamicTexture, MeshBuilder, StandardMaterial, Texture, TransformNode, Vector3, type AbstractMesh, type Mesh } from "@babylonjs/core";
+import { Color3, DynamicTexture, Mesh, MeshBuilder, StandardMaterial, Texture, TransformNode, Vector3, type AbstractMesh } from "@babylonjs/core";
 import type { GameContext, Hotspot } from "../context";
 import type { ShowcaseHandle } from "../dinos";
 import { forward3, getState } from "../controls/state";
@@ -111,6 +111,21 @@ export function setupHubVr(ctx: GameContext, d: Deps): void {
       node.position.set(Math.sin(ang) * dist, y, -Math.cos(ang) * dist);
       node.rotation.y = -ang;
     };
+    // cúpula de fondo: el paisaje (repetido en espejo) cubre toda la esfera, así no se ve nada negro mire donde mire
+    const src = (d.bg.material as StandardMaterial | null)?.emissiveTexture as Texture | null | undefined;
+    const dome = MeshBuilder.CreateSphere("hubVrDome", { diameter: 60, segments: 24, sideOrientation: Mesh.BACKSIDE }, scene);
+    const dmat = new StandardMaterial("hubVrDomeMat", scene);
+    dmat.disableLighting = true; dmat.fogEnabled = false; dmat.backFaceCulling = false;
+    dmat.diffuseColor = Color3.Black(); dmat.specularColor = Color3.Black(); dmat.emissiveColor = new Color3(0.55, 0.55, 0.55);
+    if (src) {
+      const dt = src.clone() as Texture;
+      dt.wrapU = Texture.MIRROR_ADDRESSMODE; dt.wrapV = Texture.MIRROR_ADDRESSMODE;
+      dt.uScale = 2; dt.vScale = 1;
+      dmat.emissiveTexture = dt; disposables.push(dt);
+    }
+    dome.material = dmat; dome.isPickable = false; dome.infiniteDistance = false; dome.renderingGroupId = 0;
+    dome.parent = root; dome.position.set(0, 0, 0);
+    disposables.push(dome, dmat);
     // logo
     const logoTex = new Texture(d.logoUrl, scene, false, true);
     logoTex.hasAlpha = true;
@@ -141,17 +156,17 @@ export function setupHubVr(ctx: GameContext, d: Deps): void {
     const btn = (name: string, label: () => string, ang: number, run: () => void, on?: () => boolean): void => {
       const tex = new DynamicTexture(`hubVrBtnTex${name}`, { width: 512, height: 150 }, scene, true);
       tex.hasAlpha = true;
-      const plane = MeshBuilder.CreatePlane(`hubVrBtn${name}`, { width: 1.2, height: 0.35 }, scene);
+      const plane = MeshBuilder.CreatePlane(`hubVrBtn${name}`, { width: 1.0, height: 0.3 }, scene);
       plane.material = material(scene, `hubVrBtnMat${name}`, tex);
       let hover = false;
       const paint = (): void => dibujarBoton(tex, label(), hover, on?.());
       paint(); paints.push(paint);
       place(plane, ang, -1.05, R);
-      hot.push({ mesh: plane, secs: 2.2, go: () => { run(); paint(); }, on: (v) => { if (v !== hover) { hover = v; paint(); } } });
+      hot.push({ mesh: plane, secs: 3, go: () => { run(); paint(); }, on: (v) => { if (v !== hover) { hover = v; paint(); } } });
       disposables.push(plane, tex);
     };
-    btn("q", () => `⛏ Calidad: ${d.qualityName()}`, -0.2, () => d.openQuality());
-    btn("r", () => `🦖 Tamaño real: ${d.realOn() ? "SÍ" : "NO"}`, 0.2, () => d.toggleReal(), () => d.realOn());
+    btn("q", () => `⛏ Calidad: ${d.qualityName()}`, -0.17, () => d.openQuality());
+    btn("r", () => `🦖 Tamaño real: ${d.realOn() ? "SÍ" : "NO"}`, 0.17, () => d.toggleReal(), () => d.realOn());
   };
 
   const setActive = (v: boolean): void => {
@@ -164,7 +179,7 @@ export function setupHubVr(ctx: GameContext, d: Deps): void {
       d.bg.parent = root;
       for (const sc of d.showcases()) if (sc) sc.root.parent = root;
       // la mirada fija solo elige fichas pasados unos segundos: así no se entra a un mundo por error al ponerse el visor
-      arm = window.setTimeout(() => { if (active) for (const h of hot) if (!ctx.hotspots.includes(h)) ctx.hotspots.push(h); }, 3500);
+      arm = window.setTimeout(() => { if (active) for (const h of hot) if (!ctx.hotspots.includes(h)) ctx.hotspots.push(h); }, 3000);
       for (const p of paints) p();
       settle = 0;
     } else {
@@ -191,9 +206,9 @@ export function setupHubVr(ctx: GameContext, d: Deps): void {
       root.position.y = ctx.rig.position.y + ctx.camera.position.y;
     }
     // fondo y dinosaurios, en el espacio del arco
-    const bgW = 26, bgH = bgW / d.bgAspect;
+    const bgW = 40, bgH = bgW / d.bgAspect;
     d.bg.scaling.set(bgW, bgH, 1);
-    d.bg.position.set(0, 0.4, -7);
+    d.bg.position.set(0, 0.4, -7.5);
     d.bg.rotation.y = 0;
     const shows = d.showcases();
     for (const n of nodes) {
