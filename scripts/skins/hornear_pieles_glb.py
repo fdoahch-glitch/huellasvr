@@ -19,11 +19,20 @@ N = 1024
 # especie -> (celdas de escama por lado, escala de arrugas, relieve, paleta del hábitat [oscuro, medio, claro], matiz, hábitat)
 ESPECIES = {
     "atacamatitan": (70, 14, 1.0, [(0.20, 0.11, 0.07), (0.45, 0.28, 0.17), (0.72, 0.52, 0.34)], (1.06, 0.98, 0.88), "Tolar: areniscas rojizas continentales"),
-    "arackar":      (75, 14, 1.0, [(0.18, 0.15, 0.12), (0.40, 0.34, 0.27), (0.62, 0.55, 0.45)], (1.00, 0.97, 0.92), "Hornitos: conglomerados y lagos volcánicos"),
+    "arackar":      (75, 14, 1.0, [(0.13, 0.10, 0.07), (0.30, 0.23, 0.16), (0.50, 0.41, 0.30)], (1.00, 0.97, 0.92), "Hornitos: conglomerados y lagos volcánicos"),
     "gonkoken":     (105, 12, 0.8, [(0.07, 0.11, 0.05), (0.22, 0.30, 0.13), (0.44, 0.50, 0.28)], (0.94, 1.02, 0.90), "Dorotea: delta y costa"),
     "stegouros":    (120, 10, 1.1, [(0.10, 0.10, 0.06), (0.27, 0.26, 0.15), (0.48, 0.45, 0.28)], (0.95, 0.99, 0.92), "Dorotea: canal fluvial"),
     "chilesaurus":  (115, 12, 0.8, [(0.10, 0.12, 0.10), (0.30, 0.34, 0.28), (0.52, 0.56, 0.46)], (0.93, 1.00, 0.95), "Toqui: abanico volcánico y costa somera"),
 }
+
+# cuánto se reemplaza el color original por la paleta del hábitat (0 = conserva, 1 = solo paleta). El patrón de manchas/rayas se conserva por luminosidad.
+RECOLOR = {"arackar": 0.92, "atacamatitan": 0.6, "gonkoken": 0.25, "stegouros": 0.25, "chilesaurus": 0.25}
+
+def rampa(L, pal):
+    """Mapea luminosidad 0..1 a la paleta [oscuro, medio, claro] del hábitat."""
+    p = np.array(pal, np.float32); L = np.clip(L, 0, 1)[..., None]
+    lo = p[0] + (p[1] - p[0]) * np.clip(L * 2, 0, 1)
+    return lo + (p[2] - p[1]) * np.clip(L * 2 - 1, 0, 1)
 
 def hornear(cfg, modo):
     cel, arr, rel, pal, _, _ = cfg
@@ -107,12 +116,16 @@ def procesar(ruta, esp, cfg, col_p, alt_p):
     L = P.mean(2); Ln = (L - L.mean()) / (L.std() + 1e-6)
     hm = np.array(cfg[4], np.float32)
     # color: original con matiz de hábitat y moteado/grietas de la piel (conserva el brillo medio)
-    f = (1 + 0.12 * Ln)[..., None]
-    gr = (0.90 + 0.14 * np.clip(H / max(H.max(), 1e-6), 0, 1))[..., None]
+    f = (1 + 0.07 * Ln)[..., None]
+    gr = (0.96 + 0.05 * np.clip(H / max(H.max(), 1e-6), 0, 1))[..., None]
+    cs = RECOLOR[esp]
+    Lc = c.mean(2); Lc = (Lc - np.percentile(Lc, 2)) / (np.percentile(Lc, 98) - np.percentile(Lc, 2) + 1e-6)
+    base = srgb(rampa(0.05 + 0.8 * np.clip(Lc, 0, 1) ** 2.2, cfg[3]))                      # color del hábitat con el patrón original (por luminosidad)
+    c = c * (1 - cs) + base * cs
     c2 = np.clip(c * hm * f * gr, 0, 1)
     c2 *= (c.reshape(-1, 3).mean(0) * hm) / np.maximum(c2.reshape(-1, 3).mean(0), 1e-4)
     # normal: la original + relieve de escamas (en el espacio tangente del UV)
-    gy, gx = np.gradient(H); K = 38 * cfg[2]
+    gy, gx = np.gradient(H); K = 28 * cfg[2]
     nx = (n[..., 0] - 0.5) * 2 - gx * K; ny = (n[..., 1] - 0.5) * 2 + gy * K; nz = (n[..., 2] - 0.5) * 2
     l = np.sqrt(nx * nx + ny * ny + nz * nz) + 1e-6
     n2 = np.stack([nx / l, ny / l, nz / l], -1) * 0.5 + 0.5
