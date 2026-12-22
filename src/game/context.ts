@@ -28,6 +28,8 @@ export interface DinoAgent {
   /** Campos opcionales que rellena el módulo de dinosaurios. */
   name?: string;
   ready?: boolean;
+  /** Bramido: boca abierta y cabeza alzada durante `s` segundos. */
+  roar?(s: number): void;
   /** Malla invisible (cilindro) para apuntar/tocar al dinosaurio; metadata.dino = este agente. */
   hit?: AbstractMesh | null;
   /** Abre la ficha delante del jugador. */

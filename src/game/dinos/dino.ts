@@ -6,6 +6,7 @@ import type { InfoCard } from "./card";
 import { GAIT, type HerdState, type HerdWater } from "./herd";
 import { Animator, applyClip, instantiate, loadSpecies, measure, type Model } from "./models";
 import { createPanel, type Panel } from "./panel";
+import { Life } from "./life";
 
 /** Cámara y pirámide de visión, calculadas una vez por cuadro. */
 export class View {
@@ -53,7 +54,7 @@ export interface DinoSys {
   loaded(ok: boolean): void;
 }
 
-interface Variant { model: Model; holder: TransformNode; anim: Animator }
+interface Variant { model: Model; holder: TransformNode; anim: Animator; life: Life | null }
 type State = "idle" | "walk" | "look" | "drink" | "rest";
 const now = (): number => performance.now();
 let ultimaVibra = 0;
@@ -66,6 +67,12 @@ const LOD_VUELVE = MOVIL ? 22 : 34;
 
 // curvas de apoyo del Gonkoken por archivo, en escala unitaria
 const footCache = new Map<string, Record<string, number[]>>();
+
+function hash01(str: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return ((h >>> 0) % 10000) / 10000;
+}
 
 export class Dino implements DinoAgent {
   readonly id: string;
@@ -120,13 +127,21 @@ export class Dino implements DinoAgent {
   private offS = 0;
   private pitch = 0;
   private ax = new Vector3();
+  // variación por individuo: tamaño, velocidad y fase propia (estable para el mismo dinosaurio)
+  private speedVar = 1;
+  private phase = 0;
+  private tt = 0;
 
   constructor(private sys: DinoSys, private def: DinoInstance, x: number, z: number) {
     const scene = sys.ctx.scene;
     this.id = def.id;
     this.name = def.name;
-    this.length = def.length;
-    this.radius = def.length * 0.42 + 0.4;
+    // La manada tiene individuos algo distintos entre sí (±9 % de tamaño, ±12 % de ritmo); los ejemplares de ficha no cambian.
+    const h = hash01(`${def.id}:${def.idx ?? 0}`), h2 = hash01(`${def.id}:${def.idx ?? 0}:v`);
+    this.phase = h * 6.283;
+    if (def.herd) { this.speedVar = 0.88 + h2 * 0.26; }
+    this.length = def.length * (def.herd ? 0.91 + h * 0.18 : 1);
+    this.radius = this.length * 0.42 + 0.4;
     this.homeX = x;
     this.homeZ = z;
     this.lpx = x;
@@ -137,6 +152,16 @@ export class Dino implements DinoAgent {
     this.root.rotationQuaternion = Quaternion.Identity();
     this.body = new TransformNode(this.root.name + ":body", scene);
     this.body.parent = this.root;
+  }
+
+  private mkLife(model: Model): Life | null {
+    try { const l = new Life(model, this.phase, this.speedVar); return l.ok ? l : null; } catch { return null; }
+  }
+
+  /** Bramido: abre la mandíbula y alza la cabeza `s` segundos (lo llama el audio al sonar su voz). */
+  roar(s: number): void {
+    this.full?.life?.roar(s);
+    this.low?.life?.roar(s);
   }
 
   private get v(): Variant | null { return this.isLow ? this.low : this.full; }
@@ -152,7 +177,7 @@ export class Dino implements DinoAgent {
       const model = instantiate(sp, `${this.root.name}:m`);
       const { min, max } = measure(model.root);
       const sx = max.x - min.x, sy = max.y - min.y, sz = max.z - min.z;
-      const s = d.length / Math.max(sx, sz);
+      const s = this.length / Math.max(sx, sz);
       // si el cuerpo es largo en X, se gira 90° para que el "frente" quede sobre Z
       this.base = (sx > sz ? Math.PI / 2 : 0) + (d.flip ? Math.PI : 0);
       const anim = new Animator(model.clips);
@@ -162,7 +187,7 @@ export class Dino implements DinoAgent {
       holder.scaling.setAll(s);
       holder.position.set(-((min.x + max.x) / 2) * s, -min.y * s, -((min.z + max.z) / 2) * s);
       model.root.parent = holder;
-      this.full = { model, holder, anim };
+      this.full = { model, holder, anim, life: this.mkLife(model) };
       this.height = sy * s;
       this.sizeX = sx * s;
       this.sizeZ = sz * s;
@@ -232,14 +257,14 @@ export class Dino implements DinoAgent {
       const { min, max } = measure(lo.root);
       const sx = max.x - min.x, sz = max.z - min.z;
       if (lo.clips.size === 0 || (sx > sz) !== fullXLong) { lo.dispose(); return; }
-      const s2 = d.length / Math.max(sx, sz);
+      const s2 = this.length / Math.max(sx, sz);
       const holder = new TransformNode(this.root.name + ":hl", ctx.scene);
       holder.parent = this.body;
       holder.scaling.setAll(s2);
       holder.position.set(-((min.x + max.x) / 2) * s2, -min.y * s2, -((min.z + max.z) / 2) * s2);
       lo.root.parent = holder;
       holder.setEnabled(false);
-      this.low = { model: lo, holder, anim: new Animator(lo.clips) };
+      this.low = { model: lo, holder, anim: new Animator(lo.clips), life: this.mkLife(lo) };
     } catch {
       this.low = null;
     }
@@ -329,6 +354,7 @@ export class Dino implements DinoAgent {
   update(t: number): void {
     if (!this.ready || !this.full) return;
     const sys = this.sys, ctx = sys.ctx, o = this.root.position, V = sys.view, L = this.length;
+    this.tt += t;
     {
       const dx = o.x - V.x, dz = o.z - V.z, dd = Math.hypot(dx, dz), behind = dx * V.fx + dz * V.fz < -L * 0.7;
       const pad = L * 0.5;
@@ -341,7 +367,14 @@ export class Dino implements DinoAgent {
       const step = !vis ? 8 : dd < 26 + pad && !behind ? 1 : dd < 70 + pad && !behind ? 2 : 4;
       this.accDt += t;
       this.skipN++;
-      if (step === 1 || this.skipN % step === 0) { this.v?.anim.update(this.accDt); this.accDt = 0; }
+      if (step === 1 || this.skipN % step === 0) {
+        const v = this.v;
+        if (v) {
+          v.anim.update(this.accDt);
+          v.life?.apply(this.accDt, this.state === "walk", this.running, L);
+        }
+        this.accDt = 0;
+      }
       if (this.tag) {
         const m = this.tag.mesh;
         m.setEnabled(vis);
@@ -455,7 +488,10 @@ export class Dino implements DinoAgent {
         this.running = false;
       } else {
         this.turnTo(Math.atan2(dx, dz), t, 1.4);
-        const G = GAIT[d.id] ?? { walk: 0.1, run: 0.3 }, nat = L * (this.running ? G.run : G.walk);
+        const G = GAIT[d.id] ?? { walk: 0.1, run: 0.3 };
+        // paso con ritmo irregular: cada individuo oscila lento (±7 %) alrededor de su velocidad propia
+        const sv = this.speedVar * (1 + 0.07 * Math.sin(this.tt * 0.8 + this.phase) + 0.03 * Math.sin(this.tt * 2.3 + this.phase * 3));
+        const nat = L * (this.running ? G.run : G.walk) * sv;
         const ts = this.angDiff < 0.6 ? 1 : 0.45;
         const speed = nat * ts;
         const nx = o.x + Math.sin(this.heading) * speed * t, nz = o.z + Math.cos(this.heading) * speed * t, lim = L * 0.5 + 1.3;
@@ -471,7 +507,7 @@ export class Dino implements DinoAgent {
         o.x = nx;
         o.z = nz;
         const c = this.cur;
-        if (c) c.timeScale = ts * (!this.running && G.walkRev ? -1 : 1);
+        if (c) c.timeScale = ts * sv * (!this.running && G.walkRev ? -1 : 1);
       }
     }
     this.settle(t);

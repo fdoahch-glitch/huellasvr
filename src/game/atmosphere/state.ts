@@ -23,12 +23,32 @@ export interface CloudLayer {
   base: number;
 }
 
+/** Carácter sonoro de un mundo (todo proceduralmente, sin archivos de audio). */
+export interface AmbientProfile {
+  /** Viento: nivel, frecuencia central, resonancia y cuánto varían las ráfagas. */
+  wind: number; windF: number; windQ: number; gust: number;
+  /** Agua corriendo (0 si el mundo no tiene). */
+  water: number;
+  /** Zumbido de insectos de día/atardecer y retumbar lejano. */
+  insects: number; rumble: number;
+  /** Pájaros: cada cuántos segundos (0 = ninguno), rango de tonos (Hz). */
+  bird: number; birdLo: number; birdHi: number;
+  /** Ranas (de noche o con humedad). */
+  frog: number;
+}
+
 export interface AudioState {
   ctx: AudioContext;
   master: GainNode;
   rainG: GainNode;
   cricG: GainNode;
+  /** Zumbido de insectos y retumbar lejano del mundo (el volumen lo ajusta cada cuadro). */
+  insG: GainNode;
+  rumG: GainNode;
+  prof: AmbientProfile;
   timer: number | null;
+  /** Temporizador de las voces sueltas (pájaros, ranas). */
+  ambT: number | null;
 }
 
 /** Estado interno compartido entre los modulos de atmosfera de un mundo. */
