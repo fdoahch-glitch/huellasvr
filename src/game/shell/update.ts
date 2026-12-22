@@ -25,13 +25,26 @@ export function irARemotoSiCorresponde(): boolean {
   return false;
 }
 
-/** Borra Service Workers y cachés viejos (guardaban modelos e imágenes de versiones anteriores). */
-async function limpiarCaches(): Promise<void> {
-  try { for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); } catch { /* sin service worker */ }
-  try { for (const k of await caches.keys()) await caches.delete(k); } catch { /* sin caché */ }
+const MB = (b: number): string => (b / 1048576).toFixed(0);
+
+/** Descarga modelos e imágenes de la versión publicada, con progreso, mediante el Service Worker. */
+async function descargar(manifest: { build: number; files: { s: number }[] }, estado: (t: string) => void): Promise<boolean> {
+  if (!("serviceWorker" in navigator)) return true;
+  const reg = await navigator.serviceWorker.register(REMOTO + "sw.js");
+  await navigator.serviceWorker.ready;
+  const sw = reg.active ?? reg.waiting ?? reg.installing;
+  if (!sw) return false;
+  return new Promise<boolean>((ok) => {
+    navigator.serviceWorker.addEventListener("message", (e: MessageEvent) => {
+      const d = e.data as { type?: string; hecho?: number; total?: number; fallos?: number };
+      if (d.type === "progreso" && d.total) estado("Descargando " + MB(d.hecho ?? 0) + " de " + MB(d.total) + " MB (" + Math.round(((d.hecho ?? 0) / d.total) * 100) + "%)");
+      if (d.type === "listo") ok(!d.fallos);
+    });
+    sw.postMessage({ type: "descargar", manifest });
+  });
 }
 
-/** Botón Actualizar: compara la versión instalada con la publicada y, si hay una nueva, la carga dentro del juego. */
+/** Botón Actualizar: compara la versión, descarga lo nuevo con progreso y recarga el juego. */
 export async function actualizarApp(estado: (t: string) => void): Promise<void> {
   try {
     estado("Buscando…");
@@ -39,16 +52,24 @@ export async function actualizarApp(estado: (t: string) => void): Promise<void> 
     if (!r.ok) throw new Error(String(r.status));
     const remoto = (await r.json() as { build?: number }).build ?? 0;
     const actual = typeof __BUILD__ === "number" ? __BUILD__ : 0;
-    await limpiarCaches();
-    if (remoto <= actual && enRemoto()) { estado("Ya tienes la última versión (compilación " + actual + ")"); return; }
-    estado("Actualizando…");
-    if (enRemoto()) {
-      location.href = REMOTO + "?app=1&v=" + remoto;
+    if (!enRemoto()) {
+      // App instalada (APK): pasa a la versión web y allí descarga
+      try { localStorage.setItem("huellasRemoto", "1"); } catch { /* sin almacenamiento */ }
+      location.href = REMOTO + "?app=1&autoupdate=1&v=" + remoto;
       return;
     }
-    try { localStorage.setItem("huellasRemoto", "1"); } catch { /* sin almacenamiento */ }
-    location.href = REMOTO + "?app=1&v=" + remoto;
+    const m = await fetch(REMOTO + "assets.json?t=" + Date.now(), { cache: "no-store" });
+    if (m.ok) {
+      const completo = await descargar(await m.json() as { build: number; files: { s: number }[] }, estado);
+      if (!completo) { estado("Descarga incompleta. Vuelve a tocar Actualizar"); return; }
+    }
+    if (remoto > actual) {
+      estado("Instalando compilación " + remoto + "…");
+      location.href = REMOTO + "?app=1&v=" + remoto + "&t=" + Date.now();
+      return;
+    }
+    estado("Listo: ya tienes la última versión (compilación " + actual + ")");
   } catch {
-    estado("No se pudo buscar. Revisa tu conexión");
+    estado("No se pudo actualizar. Revisa tu conexión");
   }
 }

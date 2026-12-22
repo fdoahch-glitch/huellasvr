@@ -7,6 +7,7 @@ on:
     paths-ignore:
       - "android/**"
       - "scripts/**"
+      - "!scripts/make-manifest.mjs"
   workflow_dispatch:
 
 permissions:
@@ -38,6 +39,7 @@ jobs:
           export BUILD_NUMBER=$(git rev-list --count HEAD)
           npx vite build
           echo "{\"build\": $BUILD_NUMBER}" > dist/version.json
+          node scripts/make-manifest.mjs dist $BUILD_NUMBER
       - uses: actions/configure-pages@v5
         with:
           enablement: true
