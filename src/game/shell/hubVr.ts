@@ -1,0 +1,217 @@
+import { Color3, DynamicTexture, MeshBuilder, StandardMaterial, Texture, TransformNode, Vector3, type AbstractMesh, type Mesh } from "@babylonjs/core";
+import type { GameContext, Hotspot } from "../context";
+import type { ShowcaseHandle } from "../dinos";
+import { forward3, getState } from "../controls/state";
+
+/* Menú de inicio en modo visor (pantalla partida): el mismo cuaderno de campo, pero colgado en el mundo.
+   Las fichas forman un arco delante de la persona; se eligen con la mirada fija (anillo que se llena) o con el mando.
+   El menú HTML (hubHtml.ts) se oculta mientras dura el visor y vuelve al salir. */
+
+export interface VrCard { title: string; sci: string; meta: string; world: string; len: number; fit: number }
+
+interface Deps {
+  bg: Mesh;
+  bgAspect: number;
+  cards: VrCard[];
+  showcases: () => (ShowcaseHandle | null)[];
+  logoUrl: string;
+  go: (world: string) => void;
+  openQuality: () => void;
+  qualityName: () => string;
+  realOn: () => boolean;
+  toggleReal: () => void;
+}
+
+const R = 3.2;            // distancia al arco de fichas (m)
+const CW = 0.88, CH = 1.34; // ficha (m)
+const STEP = 0.288;       // separación angular entre fichas (rad)
+const PLATE = 0.31;       // parte baja de la ficha que ocupa la etiqueta de papel
+
+const PAPEL = "#e9dcbc", TINTA = "#2b1d12", CAFE = "#6b4a26", AMBAR = "#e0a93c", ROJIZO = "#7a3f12";
+
+function ajustar(g: CanvasRenderingContext2D, text: string, maxW: number, size: number, weight: string, style = ""): void {
+  let s = size;
+  g.font = `${style} ${weight} ${s}px Georgia, serif`;
+  while (g.measureText(text).width > maxW && s > 10) { s -= 2; g.font = `${style} ${weight} ${s}px Georgia, serif`; }
+}
+
+function dibujarFicha(tex: DynamicTexture, c: VrCard, n: number, hover: boolean): void {
+  const g = tex.getContext() as CanvasRenderingContext2D;
+  const W = tex.getSize().width, H = tex.getSize().height;
+  g.clearRect(0, 0, W, H);
+  const r = 28, pad = 6;
+  g.save();
+  g.beginPath(); g.roundRect(pad, pad, W - pad * 2, H - pad * 2, r); g.clip();
+  // ventana del espécimen: velo cálido, cuadrícula y esquinas
+  const wy1 = H * (1 - PLATE);
+  const grd = g.createLinearGradient(0, 0, 0, wy1);
+  grd.addColorStop(0, hover ? "rgba(224,169,60,.32)" : "rgba(40,26,14,.40)"); grd.addColorStop(1, hover ? "rgba(224,169,60,.20)" : "rgba(40,26,14,.28)");
+  g.fillStyle = grd; g.fillRect(0, 0, W, wy1);
+  g.strokeStyle = "rgba(233,220,188,.22)"; g.lineWidth = 2;
+  for (let i = 1; i < 4; i++) { g.beginPath(); g.moveTo(0, (wy1 * i) / 4); g.lineTo(W, (wy1 * i) / 4); g.moveTo((W * i) / 4, 0); g.lineTo((W * i) / 4, wy1); g.stroke(); }
+  g.strokeStyle = "rgba(233,220,188,.7)"; g.lineWidth = 5;
+  for (const [x, y, dx] of [[26, 26, 1], [W - 26, 26, -1]] as const) { g.beginPath(); g.moveTo(x, y + 26); g.lineTo(x, y); g.lineTo(x + 26 * dx, y); g.stroke(); }
+  g.fillStyle = "rgba(233,220,188,.85)"; g.font = "bold 22px Georgia, serif"; g.textAlign = "center"; g.textBaseline = "middle";
+  g.fillText(`N.º ${String(n).padStart(2, "0")}`, W / 2, 34);
+  // etiqueta de papel
+  g.fillStyle = PAPEL; g.fillRect(0, wy1, W, H - wy1);
+  g.fillStyle = CAFE; g.fillRect(0, wy1, W, 5);
+  g.fillStyle = TINTA; ajustar(g, c.title.toUpperCase(), W - 40, 66, "bold");
+  g.fillText(c.title.toUpperCase(), W / 2, wy1 + (H - wy1) * 0.24);
+  g.fillStyle = "#4a3520"; ajustar(g, c.sci, W - 40, 42, "normal", "italic");
+  g.fillText(c.sci, W / 2, wy1 + (H - wy1) * 0.5);
+  g.fillStyle = "#7a4a26"; ajustar(g, c.meta, W - 40, 40, "bold");
+  g.fillText(c.meta, W / 2, wy1 + (H - wy1) * 0.73);
+  g.fillStyle = ROJIZO; ajustar(g, "MIRA PARA ENTRAR", W - 48, 28, "bold");
+  g.fillText("MIRA PARA ENTRAR", W / 2, wy1 + (H - wy1) * 0.93);
+  g.restore();
+  g.lineWidth = hover ? 12 : 6; g.strokeStyle = hover ? AMBAR : "rgba(233,220,188,.75)";
+  g.beginPath(); g.roundRect(pad, pad, W - pad * 2, H - pad * 2, r); g.stroke();
+  tex.update();
+}
+
+function dibujarBoton(tex: DynamicTexture, label: string, hover: boolean, on = false): void {
+  const g = tex.getContext() as CanvasRenderingContext2D;
+  const W = tex.getSize().width, H = tex.getSize().height;
+  g.clearRect(0, 0, W, H);
+  g.fillStyle = hover ? "#e8b84c" : on ? "#d9a840" : PAPEL; g.strokeStyle = hover ? "#7a4a26" : CAFE; g.lineWidth = hover ? 10 : 6;
+  g.beginPath(); g.roundRect(8, 8, W - 16, H - 16, 36); g.fill(); g.stroke();
+  g.fillStyle = TINTA; g.textAlign = "center"; g.textBaseline = "middle";
+  ajustar(g, label, W - 60, Math.round(H * 0.42), "bold");
+  g.fillText(label, W / 2, H / 2 + 3);
+  tex.update();
+}
+
+function material(scene: GameContext["scene"], name: string, tex: Texture): StandardMaterial {
+  const m = new StandardMaterial(name, scene);
+  m.disableLighting = true; m.fogEnabled = false; m.backFaceCulling = false;
+  m.diffuseColor = Color3.Black(); m.specularColor = Color3.Black(); m.emissiveColor = Color3.Black();
+  m.emissiveTexture = tex; m.opacityTexture = tex;
+  return m;
+}
+
+export function setupHubVr(ctx: GameContext, d: Deps): void {
+  const st = getState(ctx);
+  const scene = ctx.scene;
+  let built = false;
+  let active = false;
+  let settle = 0;
+  let arm = 0;
+  const root = new TransformNode("hubVrRoot", scene);
+  root.setEnabled(false);
+  const hot: Hotspot[] = [];
+  const paints: (() => void)[] = [];
+  const disposables: { dispose(): void }[] = [];
+  const nodes: { at: number; y: number; z: number; node: AbstractMesh | TransformNode; kind: "card" | "btn"; i: number }[] = [];
+
+  const build = (): void => {
+    built = true;
+    const place = (node: AbstractMesh | TransformNode, ang: number, y: number, dist: number): void => {
+      node.parent = root;
+      node.position.set(Math.sin(ang) * dist, y, -Math.cos(ang) * dist);
+      node.rotation.y = -ang;
+    };
+    // logo
+    const logoTex = new Texture(d.logoUrl, scene, false, true);
+    logoTex.hasAlpha = true;
+    const logo = MeshBuilder.CreatePlane("hubVrLogo", { width: 2.6, height: 1.04 }, scene);
+    logo.material = material(scene, "hubVrLogoMat", logoTex); logo.isPickable = false;
+    place(logo, 0, 1.35, R); disposables.push(logo, logoTex);
+    // fichas
+    d.cards.forEach((c, i) => {
+      const tex = new DynamicTexture(`hubVrTex${i}`, { width: 512, height: 784 }, scene, true);
+      tex.hasAlpha = true;
+      const plane = MeshBuilder.CreatePlane(`hubVrCard${i}`, { width: CW, height: CH }, scene);
+      plane.material = material(scene, `hubVrMat${i}`, tex);
+      let hover = false;
+      const paint = (): void => dibujarFicha(tex, c, i + 1, hover);
+      paint();
+      const ang = (i - (d.cards.length - 1) / 2) * STEP;
+      place(plane, ang, 0, R);
+      nodes.push({ at: ang, y: 0, z: R, node: plane, kind: "card", i });
+      let last = 0;
+      hot.push({
+        mesh: plane, secs: 3,
+        go: () => { const now = performance.now(); if (now - last < 900) return; last = now; d.go(c.world); },
+        on: (v) => { if (v !== hover) { hover = v; paint(); d.showcases()[i]?.setExcited(v); } }
+      });
+      disposables.push(plane, tex);
+    });
+    // botones del pie
+    const btn = (name: string, label: () => string, ang: number, run: () => void, on?: () => boolean): void => {
+      const tex = new DynamicTexture(`hubVrBtnTex${name}`, { width: 512, height: 150 }, scene, true);
+      tex.hasAlpha = true;
+      const plane = MeshBuilder.CreatePlane(`hubVrBtn${name}`, { width: 1.2, height: 0.35 }, scene);
+      plane.material = material(scene, `hubVrBtnMat${name}`, tex);
+      let hover = false;
+      const paint = (): void => dibujarBoton(tex, label(), hover, on?.());
+      paint(); paints.push(paint);
+      place(plane, ang, -1.05, R);
+      hot.push({ mesh: plane, secs: 2.2, go: () => { run(); paint(); }, on: (v) => { if (v !== hover) { hover = v; paint(); } } });
+      disposables.push(plane, tex);
+    };
+    btn("q", () => `⛏ Calidad: ${d.qualityName()}`, -0.2, () => d.openQuality());
+    btn("r", () => `🦖 Tamaño real: ${d.realOn() ? "SÍ" : "NO"}`, 0.2, () => d.toggleReal(), () => d.realOn());
+  };
+
+  const setActive = (v: boolean): void => {
+    if (v === active) return;
+    active = v;
+    document.body.classList.toggle("hubvr", v);
+    if (v) {
+      if (!built) build();
+      root.setEnabled(true);
+      d.bg.parent = root;
+      for (const sc of d.showcases()) if (sc) sc.root.parent = root;
+      // la mirada fija solo elige fichas pasados unos segundos: así no se entra a un mundo por error al ponerse el visor
+      arm = window.setTimeout(() => { if (active) for (const h of hot) if (!ctx.hotspots.includes(h)) ctx.hotspots.push(h); }, 3500);
+      for (const p of paints) p();
+      settle = 0;
+    } else {
+      window.clearTimeout(arm);
+      for (const h of hot) { const k = ctx.hotspots.indexOf(h); if (k >= 0) ctx.hotspots.splice(k, 1); h.on(false); }
+      d.bg.parent = null;
+      for (const sc of d.showcases()) if (sc) { sc.root.parent = null; sc.root.rotation.y = 0; }
+      root.setEnabled(false);
+    }
+  };
+  ctx.events.addEventListener("enter-vr", () => setActive(true));
+  ctx.events.addEventListener("exit-vr", () => setActive(false));
+
+  const f = new Vector3();
+  ctx.onFrame(() => {
+    if (st.stereo !== active) setActive(st.stereo);
+    if (!active) return;
+    // durante el primer segundo el arco se orienta hacia donde mira la persona (el giroscopio tarda en asentarse)
+    if (settle < 70) {
+      settle++;
+      forward3(ctx, f);
+      if (Math.hypot(f.x, f.z) > 0.2) root.rotation.y = Math.atan2(-f.x, -f.z);
+      root.position.copyFrom(ctx.rig.position).addInPlace(ctx.camera.position);
+      root.position.y = ctx.rig.position.y + ctx.camera.position.y;
+    }
+    // fondo y dinosaurios, en el espacio del arco
+    const bgW = 26, bgH = bgW / d.bgAspect;
+    d.bg.scaling.set(bgW, bgH, 1);
+    d.bg.position.set(0, 0.4, -7);
+    d.bg.rotation.y = 0;
+    const shows = d.showcases();
+    for (const n of nodes) {
+      if (n.kind !== "card") continue;
+      const sc = shows[n.i];
+      if (!sc) continue;
+      const c = d.cards[n.i];
+      sc.root.setEnabled(true);
+      const dist = R - 0.14;
+      sc.root.position.set(Math.sin(n.at) * dist, -0.136 * CH, -Math.cos(n.at) * dist);
+      sc.root.rotation.y = -n.at;
+      sc.root.scaling.setAll((CW * c.fit * 1.2) / c.len);
+    }
+  });
+
+  ctx.onDispose(() => {
+    document.body.classList.remove("hubvr");
+    for (const x of disposables) { try { x.dispose(); } catch { /* ya liberado */ } }
+    root.dispose();
+  });
+}
