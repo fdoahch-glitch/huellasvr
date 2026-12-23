@@ -1,5 +1,6 @@
 import type { GameContext } from "../context";
 import { atmosState } from "../atmosphere/state";
+import { pick, playClip } from "../atmosphere/samples";
 
 /** Temblor del suelo: lo escribe cada pisada fuerte y lo lee el balanceo de la cámara (que lo apaga solo). */
 const quakes = new WeakMap<GameContext, { amp: number }>();
@@ -66,6 +67,12 @@ export function dinoStep(ctx: GameContext, x: number, y: number, z: number, L: n
     out.connect(pn);
     pn.connect(A.master);
   } else out.connect(A.master);
+  // Golpe grabado de pisada (tierra y hojas), bajado de tono según el tamaño: el grave sintético le pone el peso.
+  const smp = A.samples;
+  if (smp) {
+    const rate = Math.max(0.42, Math.min(0.95, 1.05 - L * 0.04)) * (0.94 + Math.random() * 0.12);
+    playClip(C, pick(smp.steps), t0, rate, Math.min(1.4, peak * 3.2), out);
+  }
   o.start(t0);
   n.start(t0, Math.random() * 0.1, dur);
   o.stop(t0 + dur + 0.02);
