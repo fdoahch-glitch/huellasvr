@@ -27,7 +27,7 @@ export function dinoStep(ctx: GameContext, x: number, y: number, z: number, L: n
   }
   const A = atmosState(ctx).audio;
   if (!A || !A.samples || A.ctx.state !== "running") return;
-  if (busy >= 8 || performance.now() - last < 45) return;
+  if (busy >= 5 || performance.now() - last < 45) return;
   last = performance.now();
   busy++;
   const C = A.ctx, t0 = C.currentTime, smp = A.samples;
@@ -45,7 +45,7 @@ export function dinoStep(ctx: GameContext, x: number, y: number, z: number, L: n
     pn.connect(A.master);
   } else out.connect(A.master);
   const rate = Math.max(0.42, Math.min(0.95, 1.05 - L * 0.04)) * (0.94 + Math.random() * 0.12) * (running ? 1.08 : 1);
-  const g = Math.min(1.4, 0.3 + L * 0.06) * (running ? 1.25 : 1);
+  const g = Math.min(0.95, 0.25 + L * 0.045) * (running ? 1.15 : 1);
   const s1 = playClip(C, pick(smp.steps), t0, rate, g, out);
   playClip(C, pick(smp.earth), t0, rate * 0.8, g * 0.7, out);   // la tierra que se aplasta bajo el pie
   s1.onended = () => { busy--; out.disconnect(); };
