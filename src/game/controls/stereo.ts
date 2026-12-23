@@ -3,6 +3,7 @@ import type { GameContext } from "../context";
 import { checkSensors } from "./sensors";
 import { ensureEl, getState, setVisorActive } from "./state";
 import { crearLente, lenteActiva } from "./lente";
+import { crearNitidez } from "./nitidez";
 
 const IPD = 0.064;
 
@@ -22,9 +23,13 @@ export const adapt = {
   min: MOVIL ? 560_000 : 1280 * 720
 };
 
-/** Tope de píxeles en modo visor (por defecto 720p en total); ?vr=1080 / 900 / 720 / 540. */
+/**
+ * Tope de píxeles en modo visor. Por defecto ya no hay un 720p fijo: manda el gobernador de perf.ts (`adapt.cap`, que sube
+ * mientras haya 60 fps y baja si no) hasta `adapt.max`. Con ?vr=1080 / 900 / 720 / 540 se fuerza un tope fijo (útil para comparar).
+ */
 export function visorPixelBudget(): number {
-  const v = parseInt(new URLSearchParams(location.search).get("vr") ?? "", 10) || 720;
+  const v = parseInt(new URLSearchParams(location.search).get("vr") ?? "", 10);
+  if (!v) return Infinity;
   const h = Math.max(360, Math.min(1080, v));
   return Math.round((h * 16) / 9) * h;
 }
@@ -45,6 +50,7 @@ export async function setupStereo(ctx: GameContext): Promise<void> {
   const eyeL = mkEye("eyeL", new Viewport(0, 0, 0.5, 1));
   const eyeR = mkEye("eyeR", new Viewport(0.5, 0, 0.5, 1));
   const lentes: PostProcess[] = [];
+  const nitidez: PostProcess[] = [];
   const right = new Vector3();
   const syncEyes = (): void => {
     const cam = ctx.camera;
@@ -87,6 +93,7 @@ export async function setupStereo(ctx: GameContext): Promise<void> {
     setVisorActive(true);
     syncEyes();
     scene.activeCameras = [eyeL, eyeR];
+    if (!nitidez.length) for (const eye of [eyeL, eyeR]) { const n = crearNitidez(eye); if (n) nitidez.push(n); }   // antes que la lente: el afilado va sobre la imagen sin deformar
     if (lenteActiva() && !lentes.length) lentes.push(crearLente(eyeL), crearLente(eyeR));
     hud()?.classList.add("hidden");
     ensureEl("exitHint", EXIT_HTML).classList.remove("hidden");
@@ -109,6 +116,7 @@ export async function setupStereo(ctx: GameContext): Promise<void> {
     scene.activeCameras = [];
     scene.activeCamera = ctx.camera;
     for (const l of lentes.splice(0)) l.dispose();
+    for (const n of nitidez.splice(0)) n.dispose();
     document.getElementById("exitHint")?.classList.add("hidden");
     document.getElementById("rotate")?.classList.add("hidden");
     hud()?.classList.remove("hidden");

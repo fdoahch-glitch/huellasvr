@@ -4,6 +4,7 @@ import { adapt } from "./stereo";
 import { atmosState } from "../atmosphere/state";
 import { perfState } from "../shell/perfReport";
 import { fpsMaximo } from "../shell/ajustes";
+import { nitidezLite } from "./nitidez";
 
 /** perf: resolución con tope y, en calidad media/baja, quita dinosaurios de a poco si va lento. */
 export async function setupPerf(ctx: GameContext): Promise<void> {
@@ -62,8 +63,8 @@ export async function setupPerf(ctx: GameContext): Promise<void> {
         const k = Math.max(0.62, Math.min(0.9, (fps / obj) * 1.04));
         adapt.cap = Math.max(adapt.min, Math.round(adapt.cap * k));
         ultimaBajada = t; st.fixPR(); gob.cap = adapt.cap;
-      } else if (ctx.quality.name === "alta" && !gob.lite && S.postLite) {
-        S.postLite(true); gob.lite = true; ultimaBajada = t;
+      } else if (!gob.lite && ((ctx.quality.name === "alta" && S.postLite) || (st.stereo && nitidezLite(true)))) {
+        S.postLite?.(true); nitidezLite(true); gob.lite = true; ultimaBajada = t;
       } else gob.limite = gob.limite ?? "gpu";
     } else if (fps >= obj * 0.97 && frac < 0.04) {
       inutiles = 0;
