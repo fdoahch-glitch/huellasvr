@@ -11,7 +11,7 @@ declare const __BUILD__: number;
 export const perfState = {
   sinTope: false,
   /** Estado del gobernador de resolución (controls/perf.ts): píxeles actuales, fps de la última ventana, modo ligero y límite detectado. */
-  gobierno: { cap: 0, fps: 0, detalle: 1, ritmo: "", lite: false, limite: null as null | "cpu" | "gpu" }
+  gobierno: { cap: 0, fps: 0, detalle: 1, lite: false, limite: null as null | "cpu" | "gpu" }
 };
 
 const esperar = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));

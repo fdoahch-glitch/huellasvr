@@ -1,7 +1,7 @@
 declare const __BUILD__: number;
 import { abrirPanelRendimiento, perfState } from "./shell/perfReport";
 import { irARemotoSiCorresponde } from "./shell/update";
-import { cuadrosEfectivos, fpsMaximo, medirRefresco, pantalla } from "./shell/ajustes";
+import { fpsMaximo, medirRefresco } from "./shell/ajustes";
 import { medidorDe } from "./shell/instrument";
 import "./shell/ui.css";
 import "./shell/hub.css";
@@ -91,17 +91,12 @@ async function boot(): Promise<void> {
     if (bucle) return;
     bucle = true;
     ctx.engine.runRenderLoop(() => {
-      const fpsMax = fpsMaximo();   // se lee en cada cuadro: el panel de rendimiento lo puede cambiar sin recargar
-      if (fpsMax > 0 && !perfState.sinTope && !isVisorActive()) {
-        // Se frena si el refresco es múltiplo del tope (120 Hz → 1 de cada 2). En 60 Hz no hace falta. En 90 Hz arranca sin freno
-        // y el gobernador de perf.ts lo fija a 1 de cada 2 (45 fps parejos) en cuanto ve que no sostiene 90: mezclar cuadros de
-        // 11 y 22 ms se siente peor que 45 constantes.
-        const n = cuadrosEfectivos(fpsMax);
-        if (n > 1) {
-          const t = performance.now();
-          if (t - ultimo < ((n - 0.5) * 1000) / pantalla.hz) return;
-          ultimo = t;
-        }
+      // Tope duro: nunca más de 60 cuadros por segundo (ni 90 ni 120 ni 144), sea cual sea el refresco de la pantalla.
+      // Solo la prueba de rendimiento (perfState.sinTope, unos segundos) lo quita para poder medir el costo real.
+      if (!perfState.sinTope) {
+        const paso = 1000 / fpsMaximo(), t = performance.now();
+        if (t - ultimo < paso - 0.5) return;
+        ultimo = t - ultimo > paso * 2 ? t : ultimo + paso;   // arrastra el sobrante: promedio de 60 exactos
       }
       ctx.scene.render();
     });

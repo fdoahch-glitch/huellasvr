@@ -1,9 +1,9 @@
 import type { GameContext } from "../context";
-import { getState, isVisorActive } from "./state";
+import { getState } from "./state";
 import { adapt } from "./stereo";
 import { atmosState } from "../atmosphere/state";
 import { perfState } from "../shell/perfReport";
-import { cuadrosEfectivos, fpsMaximo, pantalla, ritmo, ritmoAplica } from "../shell/ajustes";
+import { fpsMaximo, pantalla } from "../shell/ajustes";
 import { nitidezLite } from "./nitidez";
 import { detalle, fijarDetalle } from "./detalle";
 
@@ -32,15 +32,10 @@ export async function setupPerf(ctx: GameContext): Promise<void> {
   // Último recurso en calidad alta: quita el multimuestreo (MSAA) del filtro final.
   const S = atmosState(ctx);
   const gob = perfState.gobierno;
-  gob.cap = adapt.cap; gob.detalle = detalle.factor; gob.ritmo = ritmoAplica() ? "90" : "";
-  const objetivo = (): number => {
-    const f = fpsMaximo();
-    if (!isVisorActive() && ritmoAplica()) return pantalla.hz / cuadrosEfectivos(f);   // 90 Hz: 90 (cad 1) o 45 (cad 2)
-    return f > 0 && !isVisorActive() ? Math.min(f, 60) : 60;
-  };
+  gob.cap = adapt.cap; gob.detalle = detalle.factor;
+  const objetivo = (): number => fpsMaximo();   // siempre 60 (o 30 si se eligió): ver FPS_LIMITE
   let ventana = 0, nCuadros = 0, tardios = 0, picos = 0, tEspera = 0;
   let buenas = 0, ultimaBajada = -99, fpsAntes = 0, inutiles = 0, bloqueoHasta = 0, subidaDesde = -99, capAntesSubida = adapt.cap, detSubida = -99;
-  let sondeoT = 0;
   let tPrev = performance.now();
   ctx.onFrame((dt0, t) => {
     const ahora = performance.now(), dt = (ahora - tPrev) / 1000;   // tiempo real entre cuadros (el dt del motor se corta en 0,1 s)
@@ -59,13 +54,6 @@ export async function setupPerf(ctx: GameContext): Promise<void> {
     gob.fps = fps;
     if (fps < obj * 0.92 || frac > 0.15) {
       buenas = 0;
-      if (!isVisorActive() && ritmoAplica() && ritmo.cad === 1 && fpsMaximo() !== 0) {
-        // 90 Hz que no se sostiene: pasa a 45 fps parejos antes de gastar píxeles. Si venía de una prueba de 90, espera más para probar otra vez.
-        if (sondeoT > 0 && t - sondeoT < 12) ritmo.fallos = Math.min(5, ritmo.fallos + 1);
-        sondeoT = 0;
-        ritmo.cad = 2; ritmo.pruebaDesde = t + 60 * 2 ** ritmo.fallos; ultimaBajada = t; gob.ritmo = "45 parejos";
-        return;
-      }
       if (t - subidaDesde < 8 && adapt.cap > capAntesSubida) {      // la subida reciente falló: vuelve y no la reintenta por 45 s
         adapt.cap = capAntesSubida; bloqueoHasta = t + 45; st.fixPR(); gob.cap = adapt.cap; return;
       }
@@ -86,10 +74,7 @@ export async function setupPerf(ctx: GameContext): Promise<void> {
       } else gob.limite = gob.limite ?? "gpu";
     } else if (fps >= obj * 0.97 && frac < 0.04) {
       inutiles = 0;
-      if (ritmo.cad === 2 && ritmoAplica() && t > ritmo.pruebaDesde && adapt.cap >= adapt.max && detalle.idx >= detalle.techo && ++buenas >= 6) {
-        // Con todo al máximo y holgura sostenida, prueba 90 fps otra vez (si falla, vuelve a 45 y espera el doble)
-        ritmo.cad = 1; sondeoT = t; buenas = 0; gob.ritmo = "90 (prueba)";
-      } else if (++buenas >= 4) {   // 4 s limpios seguidos antes de subir
+      if (++buenas >= 4) {   // 4 s limpios seguidos antes de subir
         if (adapt.cap < adapt.max && t > bloqueoHasta) {   // primero píxeles (solo 12 %)
           capAntesSubida = adapt.cap; subidaDesde = t; buenas = 0;
           adapt.cap = Math.min(adapt.max, Math.round(adapt.cap * 1.12)); st.fixPR(); gob.cap = adapt.cap;
@@ -114,7 +99,7 @@ export async function setupPerf(ctx: GameContext): Promise<void> {
       intervalos.sort((a, b) => a - b);
       const med = intervalos[intervalos.length >> 1] || 0, p95 = intervalos[Math.floor(intervalos.length * 0.95)] || 0;
       const irregulares = intervalos.filter((v) => v > med * 1.4).length / Math.max(1, intervalos.length);
-      jitter = `${pantalla.hz} Hz · ritmo ${gob.ritmo || "-"} · cuadro mediano ${med.toFixed(1)} ms · p95 ${p95.toFixed(1)} ms · irregulares ${(irregulares * 100).toFixed(0)} %\n`;
+      jitter = `${pantalla.hz} Hz · tope 60 · cuadro mediano ${med.toFixed(1)} ms · p95 ${p95.toFixed(1)} ms · irregulares ${(irregulares * 100).toFixed(0)} %\n`;
     }
     intervalos.length = 0;
     if (box) box.style.whiteSpace = "pre";

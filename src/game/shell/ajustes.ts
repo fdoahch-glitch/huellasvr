@@ -44,27 +44,6 @@ export function cuadrosPorDibujo(fps: number): number {
   return Math.max(1, Math.floor(pantalla.hz / fps + 0.12));
 }
 
-/**
- * Ritmo de dibujo en pantallas de 90 Hz. Dibujar "a lo que se pueda" en 90 Hz da cuadros de 11 y 22 ms mezclados cuando el
- * equipo sostiene entre 45 y 90 fps (se siente como tirones aunque el promedio sea 60). Si no sostiene 90, se fija en
- * 1 de cada 2 cuadros de pantalla (45 fps parejos). Lo decide el gobernador de controls/perf.ts con cuadros reales.
- */
-export const ritmo = {
-  /** vsync entre un dibujo y el siguiente (1 = cada cuadro de pantalla, 2 = uno sí y uno no) */
-  cad: 1,
-  /** instante (s del juego) antes del cual no se vuelve a probar cad 1 */
-  pruebaDesde: 0,
-  /** veces seguidas que probar cad 1 falló: alarga la espera para no provocar tirones cada rato */
-  fallos: 0
-};
-/** El ritmo adaptativo solo aplica donde el tope de 60 no divide al refresco: 90 Hz. */
-export const ritmoAplica = (): boolean => pantalla.hz >= 85 && pantalla.hz < 100;
-/** Cuadros de pantalla por dibujo, contando el ritmo adaptativo. */
-export function cuadrosEfectivos(fps: number): number {
-  const n = cuadrosPorDibujo(fps);
-  return ritmoAplica() ? Math.max(n, ritmo.cad) : n;
-}
-
 export const esCelular = (): boolean => /Android|iPhone|iPad|Mobi/i.test(navigator.userAgent);
 
 export function leerFps(): FpsElegido | null {
@@ -78,14 +57,17 @@ export function guardarFps(v: FpsElegido | null): void {
   try { if (v === null) localStorage.removeItem(K_FPS); else localStorage.setItem(K_FPS, String(v)); } catch { /* sin almacenamiento */ }
 }
 
+/** Límite absoluto de cuadros por segundo del juego, en cualquier pantalla (60, 90, 120 o 144 Hz). */
+export const FPS_LIMITE = 60;
+
 /** Tope efectivo: ?fps= en la dirección, luego la elección guardada, luego 60 en celular (la resolución dinámica baja píxeles si no se sostiene; visor y PC: sin tope).
  *  Mientras no haya elección explícita nunca baja a 30: la resolución dinámica es la que cede, no la fluidez. */
 export function fpsMaximo(): number {
   const q = parseInt(new URLSearchParams(location.search).get("fps") ?? "", 10);
-  if (q > 0) return q;
+  if (q > 0) return Math.min(q, FPS_LIMITE);
   const g = leerFps();
-  if (g !== null) return g;
-  return esCelular() ? 60 : 0;
+  if (g !== null && g > 0) return g;
+  return FPS_LIMITE;   // nunca más de 60, ni siquiera "sin tope" ni en pantallas de 90/120/144 Hz
 }
 
 export interface Recomendacion { calidad: QualityName; fps: FpsElegido; motivo: string }

@@ -9,11 +9,11 @@ Celular de referencia: **vivo V25 5G** (MediaTek Dimensity 900, GPU **Mali-G68 M
 
 Herramientas nuevas (`scripts/perfil/`): `perfil.mjs` (apaga cada grupo de mallas con sándwich base-variante-base), `tirones.mjs` (serie de tiempos de cuadro con el bucle real), `sectores.mjs` y `ab-montanas.mjs` (comprobación de las montañas), `ritmo-sim.mjs` (modelo del ritmo en 90 Hz).
 
-## Hallazgo 1 (causa probable de los tirones): ritmo irregular en 90 Hz
+## Hallazgo 1: ritmo irregular en pantallas de 90 Hz (REEMPLAZADO por tope duro de 60 fps)
 
 La pantalla es de 90 Hz y el juego dibujaba en cada vsync sin freno, con un objetivo de 60 fps. Si el equipo tarda cerca de 11 ms por cuadro, unos cuadros salen en 11 ms y otros en 22 ms: el promedio dice "60 fps" pero se ve a tirones. El modelo (`ritmo-sim.mjs`, costo 11 ms, desviación 1,5 ms) da 54 % de cuadros de 11,1 ms y 46 % de 22,2 ms; fijando 1 de cada 2 son 100 % de 22,2 ms (45 fps parejos).
 
-Cambio: el gobernador (`controls/perf.ts`) en pantallas de 90 Hz usa objetivo 90; si no los sostiene pasa a **1 de cada 2 cuadros (45 fps parejos)** antes de gastar píxeles, y prueba volver a 90 solo con todo al máximo y holgura sostenida (espera 2 min, luego el doble si falla). Solo en pantalla normal; el visor no cambia. `?hz=90` simula esa pantalla para pruebas. Verificado: con `?hz=90&fps=60` el estado pasa a "45 parejos".
+**Decisión (pedido del dueño del proyecto): el límite es 60 fps siempre**, en pantallas de 60, 90, 120 o 144 Hz, también en el visor. Se quitó el modo de 45 fps. Cambios: el bucle de dibujo no pasa de 60 (`main.ts`, con sobrante arrastrado para promediar 60 exactos) y `fpsMaximo()` nunca devuelve más de 60; solo la prueba de rendimiento de unos segundos quita el tope para medir. En el navegador, 60 fps sobre una pantalla de 90 Hz no se reparten parejos (11 y 22 ms alternados): por eso la app Android (`MainActivity.java`) pide al sistema el modo de pantalla de 60 Hz. Ese cambio nativo no se pudo compilar ni probar aquí. `?hz=` solo sirve para pruebas.
 
 ## Hallazgo 2: dónde pesa la escena (SwiftShader, atacamatitan, calidad media, 640×360)
 
