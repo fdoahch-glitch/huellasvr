@@ -13,6 +13,6 @@ const walk = (d) => {
     else files.push({ u: relative(dist, p).split("\\").join("/"), s: statSync(p).size, h: createHash("sha1").update(readFileSync(p)).digest("hex").slice(0, 10) });
   }
 };
-for (const sub of ["models", "img", "lib"]) { try { walk(join(dist, sub)); } catch { /* carpeta ausente */ } }
+for (const sub of ["models", "img", "lib", "audio"]) { try { walk(join(dist, sub)); } catch { /* carpeta ausente */ } }
 writeFileSync(join(dist, "assets.json"), JSON.stringify({ build, files }));
 console.log(`assets.json: ${files.length} archivos, ${(files.reduce((a, f) => a + f.s, 0) / 1048576).toFixed(0)} MB`);
