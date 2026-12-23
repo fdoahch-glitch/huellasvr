@@ -46,6 +46,10 @@ export interface AudioState {
   insG: GainNode;
   rumG: GainNode;
   prof: AmbientProfile;
+  /** Sonidos grabados, cuando ya llegaron (null: suena la síntesis). */
+  samples: import("./samples").Samples | null;
+  /** Nivel de la lluvia por cuadro (cambia al pasar de la síntesis a la grabación). */
+  rainK: number;
   timer: number | null;
   /** Temporizador de las voces sueltas (pájaros, ranas). */
   ambT: number | null;
