@@ -33,6 +33,7 @@ La compilación sirve la aplicación desde archivos estáticos. Babylon.js se re
 
 ### Controles y realidad virtual
 
+- **Mandos (Xbox, PlayStation, genéricos USB/Bluetooth y controles remotos de visor VR):** se detectan solos por la Gamepad API. Stick izquierdo o cruceta caminan (analógico, con aceleración suave), stick derecho mira, RT o clic de stick corren, A inspecciona, B cierra, X cambia la hora, Y la lluvia, LB cambia el balanceo al caminar (también la tecla B), RB o Start entran/salen del visor, Select (1,2 s) vuelve al inicio. En la portada el stick o la cruceta mueven el foco y A elige. El balanceo (sin / suave / normal) se guarda en `huellasCaminar` o con `?caminar=0|1|2`; en el visor solo sube y baja un poco para no marear. El proyecto no usa WebXR (ver `docs/seguimiento-etapas.md`), así que los mandos de VR funcionan en la medida en que el navegador los exponga como gamepad.
 - **PC:** arrastrar con ratón para orbitar, rueda para zoom y teclas WASD o flechas para mover la cámara.
 - **Móvil/tablet:** arrastrar y pellizcar sobre el escenario, más cruceta táctil y botones de zoom con pulsación continua.
 - **Casco Cardboard sencillo:** botón «Modo casco» con dos vistas estereoscópicas lado a lado y orientación mediante giroscopio/acelerómetro (`DeviceOrientationEvent`). No utiliza WebXR ni requiere un visor avanzado.

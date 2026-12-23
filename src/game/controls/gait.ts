@@ -1,6 +1,6 @@
 import { Ray, Vector3, type AbstractMesh } from "@babylonjs/core";
 import type { GameContext } from "../context";
-import { getState } from "./state";
+import { getState, showToast } from "./state";
 import { quakeOf } from "../dinos/steps";
 
 /**
@@ -8,9 +8,34 @@ import { quakeOf } from "../dinos/steps";
  * una vez por paso completo. Se apaga en el modo casco para no marear.
  */
 const STRIDE = 1.1;    // m recorridos por ciclo de paso (dos pisadas)
-const BOB_Y = 0.03;    // m de hundimiento máximo en cada pisada
-const SWAY_X = 0.015;  // m de vaivén lateral
 const EASE = 4;        // 1/s: suavizado al empezar y al parar
+
+/**
+ * Intensidad del balanceo (se guarda en localStorage "huellasCaminar"; ?caminar=0|1|2; tecla B o LB del mando la cambia).
+ * 0 = sin balanceo, 1 = suave (por defecto), 2 = normal. `visor` es la fracción que se aplica con el visor puesto:
+ * solo sube y baja un poco (sin vaivén lateral ni giro) para que se sienta el paso sin marear.
+ */
+export const WALK_LEVELS = [
+  { name: "sin balanceo", bobY: 0, swayX: 0, roll: 0, visorBob: 0 },
+  { name: "suave", bobY: 0.035, swayX: 0.016, roll: 0.0025, visorBob: 0.3 },
+  { name: "normal", bobY: 0.055, swayX: 0.026, roll: 0.0045, visorBob: 0.45 }
+] as const;
+const LS_WALK = "huellasCaminar";
+let walkLevel = 1;
+try {
+  const q = new URLSearchParams(location.search).get("caminar");
+  const v = q ?? localStorage.getItem(LS_WALK);
+  if (v !== null && v !== "" && Number(v) >= 0 && Number(v) <= 2) walkLevel = Math.round(Number(v));
+} catch { /* sin almacenamiento */ }
+export const getWalkLevel = (): number => walkLevel;
+
+/** Pasa al siguiente nivel de balanceo y avisa en pantalla. */
+export function cycleWalkLevel(): number {
+  walkLevel = (walkLevel + 1) % WALK_LEVELS.length;
+  try { localStorage.setItem(LS_WALK, String(walkLevel)); } catch { /* sin almacenamiento */ }
+  showToast("🚶 Balanceo al caminar: " + WALK_LEVELS[walkLevel].name, 2200);
+  return walkLevel;
+}
 
 interface GaitState { moved: number; moving: boolean; phase: number; amp: number; }
 
@@ -68,6 +93,8 @@ function makeStepSound(ctx: GameContext): (water: number) => void {
   };
 }
 const states = new WeakMap<GameContext, GaitState>();
+/** Inclinación lateral de la cabeza (rad) por el paso; la lee look.ts. */
+export let gaitRoll = 0;
 
 /** Los controles informan la distancia recorrida en el cuadro; el balanceo se calcula en el siguiente. */
 export function reportMove(ctx: GameContext, dist: number): void {
@@ -97,20 +124,28 @@ export async function setupGait(ctx: GameContext): Promise<void> {
       p.z = lastZ + (p.z - lastZ) * k;
     }
     lastX = p.x; lastZ = p.z;
-    const on = s.moving && !getState(ctx).stereo;
+    const lv = WALK_LEVELS[walkLevel];
+    const visor = getState(ctx).stereo;
+    const on = s.moving && (!visor || lv.visorBob > 0);
     s.amp += ((on ? 1 : 0) - s.amp) * Math.min(1, dt * EASE);
     const ph0 = s.phase;
     s.phase += (s.moved / (STRIDE * (depth > 0.04 ? 1.35 : 1))) * Math.PI * 2;
-    if (!getState(ctx).stereo && Math.floor(s.phase / Math.PI) > Math.floor(ph0 / Math.PI) && performance.now() - lastStep > 180) { lastStep = performance.now(); step(depth); }
+    if (Math.floor(s.phase / Math.PI) > Math.floor(ph0 / Math.PI) && performance.now() - lastStep > 180) {
+      lastStep = performance.now();
+      if (!visor) step(depth);
+      ctx.events.dispatchEvent(new CustomEvent("footstep", { detail: { water: depth } }));   // el mando vibra suave en cada pisada
+    }
     s.moved = 0;
     s.moving = false;
+    const bob = lv.bobY * (visor ? lv.visorBob : 1), sway = visor ? 0 : lv.swayX;
     // temblor del suelo por pisadas de dinosaurios grandes (se apaga solo; sin temblor en el visor para no marear)
     const q = quakeOf(ctx);
-    const qa = getState(ctx).stereo ? 0 : q.amp, tq = performance.now() * 0.001;
+    const qa = visor ? 0 : q.amp, tq = performance.now() * 0.001;
     q.amp *= Math.exp(-dt * 6);
     if (q.amp < 0.0002) q.amp = 0;
-    cam.position.x = base.x + s.amp * SWAY_X * Math.sin(s.phase) + qa * Math.sin(tq * 61);
-    cam.position.y = base.y - s.amp * BOB_Y * Math.abs(Math.sin(s.phase)) - Math.min(depth, 0.6) * 0.12 + qa * Math.sin(tq * 47 + 1.3);
+    cam.position.x = base.x + s.amp * sway * Math.sin(s.phase) + qa * Math.sin(tq * 61);
+    cam.position.y = base.y - s.amp * bob * Math.abs(Math.sin(s.phase)) - Math.min(depth, 0.6) * 0.12 + qa * Math.sin(tq * 47 + 1.3);
+    gaitRoll = visor ? 0 : s.amp * lv.roll * Math.sin(s.phase);
   });
 
   ctx.onDispose(() => {

@@ -163,3 +163,14 @@ export function ensureEl(id: string, html: string, hidden = true): HTMLElement {
   }
   return el;
 }
+
+let toastTimer = 0;
+/** Aviso breve arriba de la pantalla (mandos, balanceo al caminar). */
+export function showToast(msg: string, ms = 3200): void {
+  let t = document.getElementById("padToast");
+  if (!t) { t = document.createElement("div"); t.id = "padToast"; document.body.appendChild(t); }
+  t.textContent = msg;
+  t.classList.add("on");
+  window.clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => t?.classList.remove("on"), ms);
+}

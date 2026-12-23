@@ -1,7 +1,7 @@
 import { Vector3 } from "@babylonjs/core";
 import type { GameContext } from "../context";
 import { getGuard } from "./guard";
-import { reportMove } from "./gait";
+import { cycleWalkLevel, reportMove } from "./gait";
 import { forwardFlat, hideWelcome, isTyping } from "./state";
 
 /** keywalk: WASD / flechas caminan hacia donde mira la cámara, con colisiones. */
@@ -10,7 +10,11 @@ export async function setupKeyboard(ctx: GameContext): Promise<void> {
   const guard = getGuard(ctx);
   let k: Record<string, boolean> = {};
   const fw = new Vector3();
-  const down = (e: KeyboardEvent): void => { if (!isTyping(e)) k[e.code] = true; };
+  const down = (e: KeyboardEvent): void => {
+    if (isTyping(e)) return;
+    k[e.code] = true;
+    if (e.code === "KeyB" && !e.repeat && !e.ctrlKey && !e.metaKey) cycleWalkLevel();
+  };
   const up = (e: KeyboardEvent): void => { k[e.code] = false; };
   const blur = (): void => { k = {}; };
   window.addEventListener("keydown", down);

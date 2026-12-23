@@ -109,3 +109,7 @@ body.hubmode #hud .title,body.hubmode #hud .hint,body.hubnew #hud #btnVisor2{dis
 #lookDown{bottom:calc(var(--sb) + 12px);width:min(calc(100vw - var(--sl) - var(--sr) - 24px),460px);max-height:calc(100vh - var(--st) - var(--sb) - 24px);overflow:auto;gap:clamp(5px,1.6vmin,8px);padding:clamp(8px,2.2vmin,12px)}
 #lookDown .ldrow{gap:clamp(5px,1.6vmin,8px)}
 #lookDown button{min-height:clamp(36px,9vmin,46px);padding:4px 6px;font-size:clamp(.74rem,2.9vmin,1rem)}
+
+/* Foco del mando en la portada (equivale a :focus-visible) */
+.hcard[data-pf]{transform:translateY(-4px);border-color:var(--ambar);background:linear-gradient(180deg,#e0a93c33,#8a6a3a40)}
+#hubUI .pbtn[data-pf],#qualModal button[data-pf]{outline:3px solid var(--ambar);outline-offset:2px}
