@@ -9,6 +9,10 @@ export const INFO: Record<string, { sci: string; size: string; m: number; diet: 
   stegouros: { sci: "Stegouros elengassen", size: "1,8 – 2 m", m: 1.9, diet: "Plantas (cola con macana)", place: "Río de las Chinas", era: "Cretácico superior" }
 };
 
+/** Proporción alto/ancho de la ficha compacta. */
+export const CARD_ASPECT = 0.62;
+
+/** Ficha compacta: nombre, tamaño frente a un niño y tres datos. Pensada para verse pequeña y legible. */
 export function drawCard(g: CanvasRenderingContext2D, W: number, H: number, id: string): void {
   const D = allDinos.find((x) => x.id === id);
   const I = INFO[id] ?? { sci: "", size: "", m: 3, diet: "", place: "", era: "" };
@@ -18,27 +22,31 @@ export function drawCard(g: CanvasRenderingContext2D, W: number, H: number, id: 
   };
   const gr = g.createLinearGradient(0, 0, 0, H);
   gr.addColorStop(0, "#1f6b48"); gr.addColorStop(1, "#0f3b2b");
-  rr2(6, 6, W - 12, H - 12, 56); g.fillStyle = gr; g.fill(); g.lineWidth = 10; g.strokeStyle = "#ffd45a"; g.stroke();
+  rr2(6, 6, W - 12, H - 12, 48); g.fillStyle = gr; g.fill(); g.lineWidth = 10; g.strokeStyle = "#ffd45a"; g.stroke();
   g.textAlign = "center"; g.textBaseline = "alphabetic"; g.lineJoin = "round";
-  g.font = '900 120px "Trebuchet MS", Verdana, sans-serif'; g.lineWidth = 16; g.strokeStyle = "#08241a"; g.strokeText(name, W / 2, 135); g.fillStyle = "#ffd45a"; g.fillText(name, W / 2, 135);
-  g.font = "italic 52px Georgia, serif"; g.fillStyle = "#d9f2e2"; g.fillText(I.sci, W / 2, 205);
+  // nombre: se achica si es largo
+  let ns = 112;
+  g.font = `900 ${ns}px "Trebuchet MS", Verdana, sans-serif`;
+  while (g.measureText(name).width > W - 100 && ns > 60) { ns -= 6; g.font = `900 ${ns}px "Trebuchet MS", Verdana, sans-serif`; }
+  g.lineWidth = 14; g.strokeStyle = "#08241a"; g.strokeText(name, W / 2, 112); g.fillStyle = "#ffd45a"; g.fillText(name, W / 2, 112);
+  g.font = "italic 46px Georgia, serif"; g.fillStyle = "#d9f2e2"; g.fillText(I.sci, W / 2, 168);
   // comparación de tamaño con un niño
-  const x0 = 70, maxPx = W - 330, scale = maxPx / 11, bw = Math.max(80, I.m * scale), by = 320;
-  rr2(40, 230, W - 80, 170, 28); g.fillStyle = "rgba(255,255,255,.12)"; g.fill();
-  g.fillStyle = "#ffd45a"; g.beginPath(); g.arc(x0 + 40, by - 62, 17, 0, 7); g.fill(); g.fillRect(x0 + 28, by - 44, 24, 50);
-  rr2(x0 + 95, by - 28, bw, 56, 28); g.fillStyle = "#7fd69a"; g.fill();
-  g.font = '800 46px "Trebuchet MS", sans-serif'; g.fillStyle = "#08241a"; g.textAlign = "center"; g.fillText(I.size, x0 + 95 + bw / 2, by + 15);
-  g.font = '700 36px "Trebuchet MS", sans-serif'; g.fillStyle = "#d9f2e2"; g.fillText("Tú", x0 + 40, by + 52); g.textAlign = "right"; g.fillText("Largo del dinosaurio", W - 70, by + 52);
+  const x0 = 64, maxPx = W - 300, scale = maxPx / 11, bw = Math.max(80, I.m * scale), by = 262;
+  rr2(34, 186, W - 68, 126, 26); g.fillStyle = "rgba(255,255,255,.12)"; g.fill();
+  g.fillStyle = "#ffd45a"; g.beginPath(); g.arc(x0 + 30, by - 44, 15, 0, 7); g.fill(); g.fillRect(x0 + 19, by - 28, 22, 38);
+  rr2(x0 + 80, by - 30, bw, 56, 28); g.fillStyle = "#7fd69a"; g.fill();
+  g.font = '800 46px "Trebuchet MS", sans-serif'; g.fillStyle = "#08241a"; g.fillText(I.size, x0 + 80 + bw / 2, by + 14);
+  g.font = '700 30px "Trebuchet MS", sans-serif'; g.fillStyle = "#d9f2e2"; g.fillText("Tú", x0 + 30, by + 40);
   const rows: [string, string, string][] = [["🍃", "Come", I.diet], ["📍", "Vive", I.place], ["⏳", "Época", I.era]];
   rows.forEach((r, i) => {
-    const y = 425 + i * 125;
-    rr2(40, y, W - 80, 112, 28); g.fillStyle = "rgba(0,0,0,.3)"; g.fill();
-    g.textAlign = "left"; g.font = '72px "Trebuchet MS", sans-serif'; g.fillStyle = "#fff"; g.fillText(r[0], 62, y + 82);
-    g.font = '800 36px "Trebuchet MS", sans-serif'; g.fillStyle = "#ffd45a"; g.fillText(r[1], 165, y + 42);
-    g.font = '800 48px "Trebuchet MS", sans-serif'; g.fillStyle = "#fff";
-    let t = r[2] || "";
-    const mw = W - 230;
-    while (g.measureText(t).width > mw && t.length > 4) t = t.slice(0, -2);
-    g.fillText(t === r[2] ? t : t + "…", 165, y + 92);
+    const y = 326 + i * 102;
+    rr2(34, y, W - 68, 92, 26); g.fillStyle = "rgba(0,0,0,.3)"; g.fill();
+    g.textAlign = "left"; g.font = '60px "Trebuchet MS", sans-serif'; g.fillStyle = "#fff"; g.fillText(r[0], 54, y + 66);
+    g.font = '800 38px "Trebuchet MS", sans-serif'; g.fillStyle = "#ffd45a"; g.fillText(r[1], 140, y + 60);
+    let fs = 46;
+    g.font = `800 ${fs}px "Trebuchet MS", sans-serif`; g.fillStyle = "#fff";
+    const mw = W - 325;
+    while (g.measureText(r[2] || "").width > mw && fs > 28) { fs -= 2; g.font = `800 ${fs}px "Trebuchet MS", sans-serif`; }
+    g.fillText(r[2] || "", 285, y + 60);
   });
 }
