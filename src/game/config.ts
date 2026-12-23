@@ -144,7 +144,26 @@ export function realMode(search = location.search): boolean {
   } catch { return q === "1"; }
 }
 
-const REAL_LENGTH: Record<string, number> = { atacamatitan: 9, arackar: 7, chilesaurus: 3, gonkoken: 3.8, stegouros: 1.9 };
+/** Altura de los ojos de quien juega, en metros (la cámara cuelga a esta altura sobre el suelo). Igual en ambos modos de tamaño. */
+export const EYE_HEIGHT = 1.4;
+
+/** Largo real aproximado del adulto de cada especie (m): lo que usa el modo «Tamaño real». */
+export const REAL_LENGTH: Record<string, number> = { atacamatitan: 9, arackar: 7, chilesaurus: 3, gonkoken: 3.8, stegouros: 1.9 };
+
+/**
+ * Escala comprimida del modo normal: los dinosaurios chicos se agrandan sobre su tamaño real para no verse como un conejo
+ * junto a quien juega, y los gigantes se dejan como están. El orden real se conserva siempre
+ * (Stegouros < Chilesaurus < Gonkoken < Arackar < Atacamatitán).
+ */
+export const GAME_SCALE: Record<string, number> = { atacamatitan: 1, arackar: 1, gonkoken: 1.3, chilesaurus: 1.4, stegouros: 1.6 };
+
+/** Largo del adulto en el juego (m) según el modo; sale del mayor tamaño de la manada del mundo. */
+export function adultLength(id: string, real: boolean): number {
+  const base = allDinos.find((d) => d.id === id);
+  const fromHerd = Math.max(0, ...Object.values(publishedWorlds).flatMap((w) => (w.herd?.members ?? []).filter((m) => m.id === id).map((m) => Math.max(...m.sizes))));
+  const normal = (fromHerd || base?.length || 0) * (GAME_SCALE[id] ?? 1);
+  return +(real ? REAL_LENGTH[id] ?? normal : normal).toFixed(2);
+}
 
 /** Expande `world.herd` a la lista de dinosaurios del mundo (misma lógica que el main.js original). */
 export function buildDinoList(world: WorldConfig, quality: Quality, real: boolean): DinoInstance[] {
@@ -156,11 +175,12 @@ export function buildDinoList(world: WorldConfig, quality: Quality, real: boolea
     const base = allDinos.find((d) => d.id === m.id);
     if (!base) continue;
     let maxL = Math.max(...m.sizes);
-    let sizesM = m.sizes;
+    let sizesM = m.sizes.map((v) => +(v * (GAME_SCALE[m.id] ?? 1)).toFixed(2));
+    maxL = Math.max(...sizesM);
     let want = m.n ? Math.max(6, Math.round(m.n * Math.max(0.6, quality.k))) : m.sizes.length;
     if (real) {
       const target = REAL_LENGTH[m.id] || maxL;
-      const k = target / maxL;
+      const k = target / Math.max(...m.sizes);
       const L = m.sizes.length;
       sizesM = [0, 0.15, 0.4, 0.62].map((f) => +(m.sizes[Math.min(L - 1, Math.floor(f * (L - 1)))] * k).toFixed(2));
       maxL = Math.max(...sizesM);

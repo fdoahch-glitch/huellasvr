@@ -3,7 +3,8 @@ import type { GameContext } from "../context";
 import { checkSensors } from "./sensors";
 import { ensureEl, getState, setVisorActive } from "./state";
 import { crearLente, lenteActiva } from "./lente";
-import { crearNitidez } from "./nitidez";
+import { crearNitidez, escalaRender } from "./nitidez";
+import { crearMascara } from "./mascara";
 
 const IPD = 0.064;
 
@@ -51,6 +52,7 @@ export async function setupStereo(ctx: GameContext): Promise<void> {
   const eyeR = mkEye("eyeR", new Viewport(0.5, 0, 0.5, 1));
   const lentes: PostProcess[] = [];
   const nitidez: PostProcess[] = [];
+  let quitarMascara: (() => void) | null = null;
   const right = new Vector3();
   const syncEyes = (): void => {
     const cam = ctx.camera;
@@ -78,7 +80,9 @@ export async function setupStereo(ctx: GameContext): Promise<void> {
     const cv = ctx.canvas;
     const area = Math.max(1, cv.clientWidth * cv.clientHeight);
     const basePR = ctx.quality.name === "alta" ? Math.min(window.devicePixelRatio || 1, 2) : 1;
-    const budget = Math.min(adapt.cap, st.stereo ? Math.min(visorPixelBudget(), 1920 * 1080) : 1920 * 1080);
+    // Con el escalador del visor, `adapt.cap` son los píxeles que se DIBUJAN; la salida es cap / esc² (≤ 1080p).
+    const esc = st.stereo ? escalaRender() : 1;
+    const budget = Math.min(adapt.cap / (esc * esc), st.stereo ? Math.min(visorPixelBudget(), 1920 * 1080) : 1920 * 1080);
     const pr = Math.max(0.5, Math.min(basePR, Math.sqrt(budget / area)));
     const level = 1 / pr;
     if (Math.abs(level - ctx.engine.getHardwareScalingLevel()) > 0.01) ctx.engine.setHardwareScalingLevel(level);
@@ -93,7 +97,8 @@ export async function setupStereo(ctx: GameContext): Promise<void> {
     setVisorActive(true);
     syncEyes();
     scene.activeCameras = [eyeL, eyeR];
-    if (!nitidez.length) for (const eye of [eyeL, eyeR]) { const n = crearNitidez(eye); if (n) nitidez.push(n); }   // antes que la lente: el afilado va sobre la imagen sin deformar
+    if (!nitidez.length) for (const eye of [eyeL, eyeR]) nitidez.push(...crearNitidez(eye));   // antes que la lente: el afilado va sobre la imagen sin deformar
+    if (!quitarMascara) quitarMascara = crearMascara(scene, [eyeL, eyeR]);   // esquinas fuera de la lente: sin sombrear
     if (lenteActiva() && !lentes.length) lentes.push(crearLente(eyeL), crearLente(eyeR));
     hud()?.classList.add("hidden");
     ensureEl("exitHint", EXIT_HTML).classList.remove("hidden");
@@ -117,6 +122,7 @@ export async function setupStereo(ctx: GameContext): Promise<void> {
     scene.activeCamera = ctx.camera;
     for (const l of lentes.splice(0)) l.dispose();
     for (const n of nitidez.splice(0)) n.dispose();
+    quitarMascara?.(); quitarMascara = null;
     document.getElementById("exitHint")?.classList.add("hidden");
     document.getElementById("rotate")?.classList.add("hidden");
     hud()?.classList.remove("hidden");
@@ -159,6 +165,7 @@ export async function setupStereo(ctx: GameContext): Promise<void> {
     ctx.engine.setHardwareScalingLevel(1);
     // el visor se mantiene entre mundos: el flag global lo decide el shell (isVisorActive)
     if (was) setVisorActive(true);
+    quitarMascara?.(); quitarMascara = null;
     eyeL.dispose(); eyeR.dispose();
   });
 }

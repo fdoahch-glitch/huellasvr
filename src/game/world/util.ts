@@ -1,3 +1,4 @@
+import { anisoGlobal } from "../controls/aniso";
 import {
   Color3,
   DynamicTexture,
@@ -34,7 +35,7 @@ export function canvasTexture(scene: Scene, c: HTMLCanvasElement, opts: { repeat
   t.update(true);
   const mode = opts.repeat ? Texture.WRAP_ADDRESSMODE : Texture.CLAMP_ADDRESSMODE;
   t.wrapU = mode; t.wrapV = mode;
-  t.anisotropicFilteringLevel = opts.aniso ?? 4;
+  t.anisotropicFilteringLevel = Math.max(opts.aniso ?? 4, anisoGlobal);
   return t;
 }
 
@@ -47,7 +48,7 @@ export function loadTexture(scene: Scene, url: string, opts: { srgb?: boolean; r
     });
     const mode = opts.repeat ? Texture.WRAP_ADDRESSMODE : Texture.CLAMP_ADDRESSMODE;
     t.wrapU = mode; t.wrapV = mode;
-    t.anisotropicFilteringLevel = opts.aniso ?? 4;
+    t.anisotropicFilteringLevel = Math.max(opts.aniso ?? 4, anisoGlobal);
   });
 }
 

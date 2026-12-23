@@ -5,6 +5,7 @@ import { atmosState } from "../atmosphere/state";
 import { perfState } from "../shell/perfReport";
 import { fpsMaximo } from "../shell/ajustes";
 import { nitidezLite } from "./nitidez";
+import { detalle, fijarDetalle } from "./detalle";
 
 /** perf: resolución con tope y, en calidad media/baja, quita dinosaurios de a poco si va lento. */
 export async function setupPerf(ctx: GameContext): Promise<void> {
@@ -30,10 +31,10 @@ export async function setupPerf(ctx: GameContext): Promise<void> {
   // Último recurso en calidad alta: quita el multimuestreo (MSAA) del filtro final.
   const S = atmosState(ctx);
   const gob = perfState.gobierno;
-  gob.cap = adapt.cap;
+  gob.cap = adapt.cap; gob.detalle = detalle.factor;
   const objetivo = (): number => { const f = fpsMaximo(); return f > 0 && !isVisorActive() ? Math.min(f, 60) : 60; };
   let ventana = 0, nCuadros = 0, tardios = 0, picos = 0, tEspera = 0;
-  let buenas = 0, ultimaBajada = -99, fpsAntes = 0, inutiles = 0, bloqueoHasta = 0, subidaDesde = -99, capAntesSubida = adapt.cap;
+  let buenas = 0, ultimaBajada = -99, fpsAntes = 0, inutiles = 0, bloqueoHasta = 0, subidaDesde = -99, capAntesSubida = adapt.cap, detSubida = -99;
   let tPrev = performance.now();
   ctx.onFrame((dt0, t) => {
     const ahora = performance.now(), dt = (ahora - tPrev) / 1000;   // tiempo real entre cuadros (el dt del motor se corta en 0,1 s)
@@ -56,6 +57,10 @@ export async function setupPerf(ctx: GameContext): Promise<void> {
         adapt.cap = capAntesSubida; bloqueoHasta = t + 45; st.fixPR(); gob.cap = adapt.cap; return;
       }
       if (t - ultimaBajada < 1.8) return;                             // deja asentar el último cambio antes de medir de nuevo
+      if (detalle.idx > 0) {                                           // primero se quita detalle lejano: es gratis de revertir y no realoca la pantalla
+        if (t - detSubida < 12) detalle.techo = detalle.idx - 1;       // ese escalón recién subido no se sostuvo: no se vuelve a intentar
+        fijarDetalle(detalle.idx - 1); gob.detalle = detalle.factor; ultimaBajada = t; fpsAntes = fps; return;
+      }
       if (ultimaBajada > 0 && fps < fpsAntes * 1.05) inutiles++; else inutiles = 0;
       fpsAntes = fps;
       if (inutiles >= 2) { gob.limite = "cpu"; return; }               // bajar píxeles ya no mejora: el cuello es CPU
@@ -68,9 +73,14 @@ export async function setupPerf(ctx: GameContext): Promise<void> {
       } else gob.limite = gob.limite ?? "gpu";
     } else if (fps >= obj * 0.97 && frac < 0.04) {
       inutiles = 0;
-      if (++buenas >= 4 && adapt.cap < adapt.max && t > bloqueoHasta) {   // 4 s limpios seguidos antes de subir, y solo 12 %
-        capAntesSubida = adapt.cap; subidaDesde = t; buenas = 0;
-        adapt.cap = Math.min(adapt.max, Math.round(adapt.cap * 1.12)); st.fixPR(); gob.cap = adapt.cap;
+      if (++buenas >= 4) {   // 4 s limpios seguidos antes de subir
+        if (adapt.cap < adapt.max && t > bloqueoHasta) {   // primero píxeles (solo 12 %)
+          capAntesSubida = adapt.cap; subidaDesde = t; buenas = 0;
+          adapt.cap = Math.min(adapt.max, Math.round(adapt.cap * 1.12)); st.fixPR(); gob.cap = adapt.cap;
+        } else if (detalle.idx < detalle.techo) {          // sin más píxeles que ganar: la holgura se gasta en detalle lejano (más árboles, rocas y plantas a distancia)
+          detSubida = t; buenas = 0;
+          fijarDetalle(detalle.idx + 1); gob.detalle = detalle.factor;
+        }
       }
     } else buenas = 0;
   });
@@ -83,7 +93,7 @@ export async function setupPerf(ctx: GameContext): Promise<void> {
     if (acc < 4) return;
     const fps = n / acc;
     acc = 0; n = 0;
-    if (box) box.textContent = `${ctx.engine.name} · ${fps.toFixed(0)} fps · ${ctx.dinos.length} dinos · ${ctx.scene.getActiveMeshes().length} mallas · escala ${ctx.engine.getHardwareScalingLevel().toFixed(2)}`;
+    if (box) box.textContent = `${ctx.engine.name} · ${fps.toFixed(0)} fps · ${ctx.dinos.length} dinos · ${ctx.scene.getActiveMeshes().length} mallas · escala ${ctx.engine.getHardwareScalingLevel().toFixed(2)} · detalle ×${detalle.factor}`;
     if (ctx.quality.name === "alta") return;   // en calidad alta nunca se quitan dinosaurios ni resolución
     if (fps < 24) {
       if (ctx.dinos.length > minKeep) {

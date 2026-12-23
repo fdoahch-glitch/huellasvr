@@ -1,4 +1,5 @@
 import type { GameContext } from "../context";
+import { loadSamples, loopSource, pick, playClip, type Samples } from "./samples";
 import { atmosState, type AmbientProfile } from "./state";
 
 /** Un paisaje sonoro distinto por mundo. */
@@ -96,37 +97,8 @@ export function initAudio(ctx: GameContext): void {
     rainG.gain.value = 0;
     rain.connect(rainG);
     rainG.connect(master);
-    // Grillos: ruido en banda media (nunca un tono puro) en ráfagas cortas que aparecen y se van despacio.
-    const cr = src(2600, "bandpass", 1.1), cr2 = C.createBiquadFilter(), cg = C.createGain(), cl = C.createOscillator(), clg = C.createGain(), cricG = C.createGain(), cs = C.createGain();
-    cr2.type = "lowpass";
-    cr2.frequency.value = 3600;
-    cl.type = "triangle";
-    cl.frequency.value = 9;
-    clg.gain.value = 0.5;
-    cg.gain.value = 0.5;
-    cl.connect(clg);
-    clg.connect(cg.gain);
-    cr.connect(cr2);
-    cr2.connect(cg);
-    cs.gain.value = 0.55;
-    lfoTo(0.4, 0.45, cs.gain);
-    cg.connect(cs);
-    cricG.gain.value = 0;
-    cs.connect(cricG);
-    cricG.connect(master);
-    cl.start();
-    // Insectos de día: zumbido suave de ruido en banda ancha que respira (cigarras), sin tono agudo sostenido.
-    const ins = src(1800, "bandpass", 0.7), ins2 = C.createBiquadFilter(), insG = C.createGain(), insS = C.createGain();
-    ins2.type = "lowpass";
-    ins2.frequency.value = 3000;
-    insS.gain.value = 0.5;
-    lfoTo(0.17, 0.4, insS.gain);
-    lfoTo(17 + Math.random() * 5, 0.12, insS.gain);
-    ins.connect(ins2);
-    ins2.connect(insS);
-    insG.gain.value = 0;
-    insS.connect(insG);
-    insG.connect(master);
+    // Sin grillos, cigarras ni pájaros cantores: no existían en la era de los dinosaurios (quedan nodos mudos por compatibilidad).
+    const cricG = C.createGain(), insG = C.createGain();
     // Retumbar lejano: ruido rosa muy grave y lento
     const rum = src(90, "lowpass", 0.5), rumG = C.createGain(), rumS = C.createGain();
     rumG.gain.value = 0;
@@ -135,13 +107,49 @@ export function initAudio(ctx: GameContext): void {
     rum.connect(rumS);
     rumS.connect(rumG);
     rumG.connect(master);
-    const audio = { ctx: C, master, rainG, cricG, insG, rumG, prof: P, timer: null as number | null, ambT: null as number | null };
+    const audio = { ctx: C, master, rainG, cricG, insG, rumG, prof: P, samples: null as Samples | null, rainK: 0.3, timer: null as number | null, ambT: null as number | null };
     S.audio = audio;
+    // Sonidos grabados: cuando llegan, reemplazan al viento, la lluvia y el agua sintetizados.
+    void loadSamples(C).then((smp) => {
+      if (!smp || S.audio !== audio || C.state === "closed") return;
+      audio.samples = smp;
+      // Viento: dos tramos de viento entre las hojas que se turnan despacio; las ráfagas suben y bajan el volumen.
+      wg.disconnect();
+      const wmix = C.createGain();
+      wmix.gain.value = Math.min(1.6, 0.9 * P.wind + 0.25);
+      wmix.connect(master);
+      const rate = 0.85 + 0.1 * Math.min(2, P.wind);
+      for (const [b, hz] of [[smp.windA, 0.037], [smp.windB, 0.053]] as const) {
+        const s = loopSource(C, b, rate), g = C.createGain();
+        g.gain.value = 0.55;
+        lfoTo(hz, 0.4, g.gain);
+        lfoTo(hz * 3.1, 0.12 * P.gust, g.gain);
+        s.connect(g);
+        g.connect(wmix);
+      }
+      // Lluvia grabada (el volumen lo sigue moviendo el ciclo de lluvia del mundo).
+      const rs = loopSource(C, smp.rain), rg = C.createGain();
+      rg.gain.value = 0;
+      rs.connect(rg);
+      rg.connect(master);
+      rainG.disconnect();
+      audio.rainG = rg;
+      audio.rainK = 0.9;
+      // Río o arroyo grabado donde el mundo tiene agua.
+      if (P.water > 0) {
+        wag.disconnect();
+        const vs = loopSource(C, smp.river), vg = C.createGain();
+        vg.gain.value = 0.38 * Math.min(1.4, P.water);
+        lfoTo(0.07, 0.06, vg.gain);
+        vs.connect(vg);
+        vg.connect(master);
+      }
+    });
 
     if (ctx.world.herd) {
       audio.timer = window.setInterval(() => {
         if (ctx.env.mute || C.state !== "running") return;
-        const t0 = C.currentTime, o = C.createOscillator(), gg = C.createGain(), f = C.createBiquadFilter();
+        const t0 = C.currentTime, o = C.createOscillator(), gg = C.createGain(), f = C.createBiquadFilter(), smp = audio.samples;
         o.type = "sawtooth";
         o.frequency.setValueAtTime(70 + Math.random() * 40, t0);
         o.frequency.exponentialRampToValueAtTime(45 + Math.random() * 20, t0 + 1.6);
@@ -154,6 +162,8 @@ export function initAudio(ctx: GameContext): void {
         f.connect(gg);
         // Bramido con dirección: sale de un dinosaurio real y se oye desde donde está (más débil cuanto más lejos).
         const d = ctx.dinos.length ? ctx.dinos[Math.floor(Math.random() * ctx.dinos.length)] : null;
+        const L = d?.length ?? 8;
+        let dest: AudioNode = master;
         if (d && new URLSearchParams(location.search).get("audio3d") !== "0") {
           const pn = C.createPanner();
           pn.panningModel = "HRTF";
@@ -162,15 +172,22 @@ export function initAudio(ctx: GameContext): void {
           pn.rolloffFactor = 1.1;
           if (pn.positionX) { pn.positionX.value = d.x; pn.positionY.value = d.root.position.y + Math.max(1, d.length * 0.25); pn.positionZ.value = d.z; }
           else pn.setPosition(d.x, d.root.position.y + 1.5, d.z);
+          pn.connect(master);
+          dest = pn;
+        }
+        if (smp) {
+          // Rugido grabado: cuanto más grande el animal, más grave y más lento.
+          const grp = L < 6 ? smp.roars.chico : L < 14 ? smp.roars.medio : smp.roars.grande;
+          playClip(C, pick(grp), t0, Math.max(0.6, Math.min(1.15, 1.3 - L * 0.035)) * (0.95 + Math.random() * 0.1), 0.9, dest);
+        } else {
           gg.gain.cancelScheduledValues(t0);
           gg.gain.setValueAtTime(0, t0);
-          gg.gain.linearRampToValueAtTime(0.3, t0 + 0.3);
+          gg.gain.linearRampToValueAtTime(d ? 0.3 : 0.12, t0 + 0.3);
           gg.gain.linearRampToValueAtTime(0, t0 + 1.7);
-          gg.connect(pn);
-          pn.connect(master);
-        } else gg.connect(master);
-        o.start();
-        o.stop(t0 + 1.8);
+          gg.connect(dest);
+          o.start();
+          o.stop(t0 + 1.8);
+        }
         d?.roar?.(1.7);
       }, 9000 + Math.random() * 6000);
     }
@@ -201,15 +218,10 @@ function scheduleVoices(ctx: GameContext, S: ReturnType<typeof atmosState>, C: A
     o.stop(at + dur + 0.05);
   };
   const tick = (): void => {
-    const day = 1 - S.star, quiet = ctx.env.mute || C.state !== "running" || ctx.env.rain > 0.4;
-    const bird = P.bird > 0 && Math.random() < day;
+    const quiet = ctx.env.mute || C.state !== "running" || ctx.env.rain > 0.4;
     if (!quiet) {
       const t0 = C.currentTime + 0.02, pan = Math.random() * 1.8 - 0.9;
-      if (bird) {
-        // trino corto de 2 a 4 notas con tono propio
-        const base = P.birdLo + Math.random() * (P.birdHi - P.birdLo), n = 2 + Math.floor(Math.random() * 3), dir = Math.random() < 0.5 ? 1 : -1;
-        for (let i = 0; i < n; i++) voice(base * (1 + 0.06 * i * dir), base * (1.25 + 0.06 * i * dir), 0.09 + Math.random() * 0.06, 0.03 * day, "sine", t0 + i * 0.16, pan);
-      } else if (P.frog > 0 && S.star > 0.3) {
+      if (P.frog > 0 && S.star > 0.3) {
         // croar de rana: pulsos graves con timbre rasposo
         const base = 160 + Math.random() * 120, n = 2 + Math.floor(Math.random() * 3);
         for (let i = 0; i < n; i++) voice(base, base * 0.7, 0.11, 0.02 * Math.min(1, P.frog) * S.star, "sawtooth", t0 + i * 0.17, pan);
@@ -235,10 +247,8 @@ export async function setupAudio(ctx: GameContext): Promise<void> {
     const a = S.audio;
     if (!a) return;
     const m = ctx.env.mute ? 0 : 1, R = ctx.env.rain;
-    a.rainG.gain.value = 0.3 * R * m;
-    a.cricG.gain.value = 0.02 * S.star * (1 - R) * m;
-    // de día se oyen insectos; el retumbar lejano sube un poco de noche y con lluvia
-    a.insG.gain.value = 0.03 * a.prof.insects * (1 - S.star) * (1 - R) * m;
+    a.rainG.gain.value = a.rainK * R * m;
+    // el retumbar lejano sube un poco de noche y con lluvia (sin grillos ni pájaros cantores: no existían en la era de los dinosaurios)
     a.rumG.gain.value = 0.06 * a.prof.rumble * (0.6 + 0.4 * S.star + 0.4 * R) * m;
     a.master.gain.value = ctx.env.mute ? 0 : 0.7;
     // El oyente sigue la cabeza (también en el visor) para que el sonido con dirección gire con la mirada.

@@ -1,3 +1,4 @@
+import { aplicarAniso } from "./controls/aniso";
 import {
   Color3,
   Color4,
@@ -10,7 +11,7 @@ import {
   Vector3
 } from "@babylonjs/core";
 import type { GameContext } from "./context";
-import { buildDinoList, detectQuality, publishedWorlds, type WorldConfig } from "./config";
+import { EYE_HEIGHT, buildDinoList, detectQuality, publishedWorlds, type WorldConfig } from "./config";
 
 export const assetUrl = (path: string): string => new URL(path, document.baseURI).href;
 
@@ -37,13 +38,14 @@ export function createContext(canvas: HTMLCanvasElement, worldKey: string, engin
   });
 
   const scene = new Scene(eng);
+  aplicarAniso(scene, quality.name === "baja");
   scene.useRightHandedSystem = true;
   scene.clearColor = new Color4(0.55, 0.7, 0.8, 1);
   scene.ambientColor = new Color3(0, 0, 0);
   scene.skipPointerMovePicking = true;
 
   const rig = new TransformNode("rig", scene);
-  const camera = new UniversalCamera("cam", new Vector3(0, 1.4, 0), scene);
+  const camera = new UniversalCamera("cam", new Vector3(0, EYE_HEIGHT, 0), scene);
   camera.parent = rig;
   camera.minZ = 0.1;
   camera.maxZ = 250;

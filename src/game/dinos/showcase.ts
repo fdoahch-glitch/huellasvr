@@ -7,6 +7,10 @@ export interface ShowcaseOpts { len?: number; yaw?: number; fitW?: number; fitH?
 
 export interface ShowcaseHandle {
   root: TransformNode;
+  /** Caja envolvente en los ejes propios del animal (largo en x, grosor en z; escala 1, origen en sus pies) de todas sus animaciones, y el giro `yaw` que se le aplica luego. Null hasta que carga. */
+  /** Giro vertical (rad) respecto de la pose base: lo fija la portada según el ángulo desde el que se ve cada casilla. */
+  setYaw(v: number): void;
+  extent: { x0: number; x1: number; z0: number; z1: number; y1: number; yaw: number } | null;
   setExcited(v: boolean): void;
   dispose(): void;
 }
@@ -21,6 +25,7 @@ export async function setupShowcase(ctx: GameContext, id: string, opts: Showcase
   let model: ReturnType<typeof instantiate> | null = null;
   let anim: Animator | null = null;
   let pivot: TransformNode | null = null;
+  let baseYaw = 0;
   let t = 0;
   let next = 2 + Math.random() * 3;
 
@@ -30,6 +35,8 @@ export async function setupShowcase(ctx: GameContext, id: string, opts: Showcase
   let unframe = off;
   const handle: ShowcaseHandle = {
     root,
+    extent: null,
+    setYaw(v) { if (pivot) pivot.rotation.y = baseYaw + v; },
     setExcited(v) { excited = v; },
     dispose() {
       if (disposed) return;
@@ -61,7 +68,8 @@ export async function setupShowcase(ctx: GameContext, id: string, opts: Showcase
       holder.scaling.setAll(s);
       holder.position.set(-((min.x + max.x) / 2) * s, -min.y * s, -((min.z + max.z) / 2) * s);
       m.root.parent = holder;
-      piv.rotation.y = (sx > sz ? Math.PI / 2 : 0) + (base.flip ? Math.PI : 0) + yaw;
+      baseYaw = (sx > sz ? Math.PI / 2 : 0) + (base.flip ? Math.PI : 0);
+      piv.rotation.y = baseYaw + yaw;
       anim = new Animator(m.clips);
 
       if (fitW > 0) {
@@ -80,6 +88,27 @@ export async function setupShowcase(ctx: GameContext, id: string, opts: Showcase
           }
         }
         piv.scaling.setAll(Math.min(1, fitW / Math.max(mw / es, 1e-3), fitH / Math.max(mh / es, 1e-3)));
+      }
+      /* Envolvente de todos los clips (cuello, cola y paso incluidos): la portada la usa para encuadrar sin salirse de la casilla. */
+      {
+        const yaw0 = piv.rotation.y;
+        piv.rotation.y = yaw0 - yaw;   // se mide sin el giro de la vitrina: la caja sale ceñida al cuerpo y el giro se aplica después
+        root.computeWorldMatrix(true);
+        const o = root.getAbsolutePosition(), k0 = root.absoluteScaling.x || 1;
+        let x0 = Infinity, x1 = -Infinity, y1 = 0, z0 = Infinity, z1 = -Infinity;
+        for (const [name, c] of m.clips) {
+          if (!["Walk", "Run", "Idle", "Neck_Look"].includes(name)) continue;   // solo los clips que la portada reproduce
+          for (let k = 0; k < 10; k++) {
+            applyClip(c, (c.duration * k) / 10, 1);
+            /* los huesos leen la matriz del nodo enlazado: hay que recalcularla (si no, la medida sale mucho más chica que la real) */
+            for (const n of m.root.getChildTransformNodes(false)) n.computeWorldMatrix(true);
+            const b = measure(m.root);
+            x0 = Math.min(x0, (b.min.x - o.x) / k0); x1 = Math.max(x1, (b.max.x - o.x) / k0); y1 = Math.max(y1, (b.max.y - o.y) / k0);
+            z0 = Math.min(z0, (b.min.z - o.z) / k0); z1 = Math.max(z1, (b.max.z - o.z) / k0);
+          }
+        }
+        piv.rotation.y = yaw0;
+        if (x1 > x0) handle.extent = { x0, x1, z0, z1, y1: Math.max(y1, 1e-3), yaw };
       }
       go("Walk");
       ctx.events.dispatchEvent(new CustomEvent("show-loaded", { detail: { loaded: 1, total: 1 } }));
