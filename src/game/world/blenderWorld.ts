@@ -1,4 +1,5 @@
 import { LoadAssetContainerAsync, Mesh, MeshoptCompression, PBRMaterial, Texture, type AbstractMesh } from "@babylonjs/core";
+import { configurarDetalle, registrarLod, reiniciarDetalle } from "../controls/detalle";
 import "@babylonjs/loaders/glTF";
 import type { GameContext } from "../context";
 import { prepararKtx2 } from "./ktx2";
@@ -87,6 +88,8 @@ export async function setupBlenderWorld(ctx: GameContext): Promise<void> {
   }
 
   const gen = ctx.shadow.generator;
+  reiniciarDetalle();
+  configurarDetalle(ctx.quality.name);
   for (const m of container.meshes as AbstractMesh[]) {
     if (!(m instanceof Mesh) || m.getTotalVertices() === 0) continue;
     const esTerreno = /terreno/i.test(m.name);
@@ -101,6 +104,7 @@ export async function setupBlenderWorld(ctx: GameContext): Promise<void> {
       else if (r < 4) m.addLODLevel(170 * lejos, null);
       // celular: los árboles (cientos de miles de triángulos de hojas y corteza) dejan de dibujarse muy lejos; sin niebla, a 420 m para que no se note
       else if (esMovil() && r < 14) m.addLODLevel(420 * lejos, null);
+      registrarLod(m);   // el gobernador (perf.ts) puede alargar estas distancias cuando sobran cuadros
     }
     m.freezeWorldMatrix();
     m.doNotSyncBoundingInfo = true;
@@ -115,5 +119,5 @@ export async function setupBlenderWorld(ctx: GameContext): Promise<void> {
     } catch (e) { console.warn("arte: terreno", e); }
   }
   (window as unknown as { __blenderWorld?: unknown }).__blenderWorld = { container, calidad: ctx.quality.name };
-  ctx.onDispose(() => container.dispose());
+  ctx.onDispose(() => { container.dispose(); reiniciarDetalle(); });
 }
