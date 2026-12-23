@@ -520,6 +520,18 @@ export class Dino implements DinoAgent {
     this.settle(t);
   }
 
+  /** Si forma parte de la manada que deambula (los ejemplares de ficha no se mueven). */
+  get roams(): boolean { return !!this.def.herd && this.ready; }
+
+  /** Desplazamiento suave para separarlo de otro dinosaurio (no entra en agua/terreno inválido). */
+  nudge(dx: number, dz: number): void {
+    const o = this.root.position, ter = this.sys.ctx.terrain;
+    const nx = o.x + dx, nz = o.z + dz;
+    if (ter.ready && !ter.terrainOK(nx, nz)) return;
+    o.x = nx;
+    o.z = nz;
+  }
+
   /** Estampida breve: corre alejándose del jugador unos metros y después retoma su vida. */
   stampede(px: number, pz: number): void {
     if (!this.ready || this.state === "look") return;
