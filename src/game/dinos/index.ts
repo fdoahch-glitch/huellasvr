@@ -84,6 +84,7 @@ export async function setupDinos(ctx: GameContext): Promise<void> {
   ctx.onFrame((dt) => {
     view.update();
     for (const d of dinos) d.update(dt);
+    separate(dinos, dt);
     if (!ctx.world.herd || dinos.length < 3) return;
     cool -= dt;
     const px = ctx.rig.position.x, pz = ctx.rig.position.z;
@@ -167,5 +168,33 @@ export async function warmUp(ctx: GameContext): Promise<void> {
   } finally {
     for (const m of forzadas) m.alwaysSelectAsActiveMesh = false;
     for (const d of dinos) d.warmShow(false);
+  }
+}
+
+/**
+ * Separación entre dinosaurios de la manada: si dos cuerpos se solapan, se empujan en sentidos opuestos
+ * (el más liviano cede más). Barato: pares con rechazo por distancia y empuje acotado por cuadro.
+ */
+function separate(dinos: Dino[], dt: number): void {
+  const n = dinos.length;
+  for (let i = 0; i < n; i++) {
+    const a = dinos[i];
+    if (!a.roams) continue;
+    for (let j = i + 1; j < n; j++) {
+      const b = dinos[j];
+      if (!b.roams) continue;
+      const dx = b.x - a.x, dz = b.z - a.z;
+      const min = (a.radius + b.radius) * 0.8;
+      if (Math.abs(dx) > min || Math.abs(dz) > min) continue;
+      const d2 = dx * dx + dz * dz;
+      if (d2 >= min * min) continue;
+      const d = Math.sqrt(d2);
+      const nx = d > 1e-4 ? dx / d : Math.cos(i * 2.4), nz = d > 1e-4 ? dz / d : Math.sin(i * 2.4);
+      // empuje proporcional al solape, con tope por cuadro para que no haya saltos
+      const push = Math.min((min - d) * Math.min(1, dt * 3), 1.5 * Math.min(dt, 0.05) * 6);
+      const ma = a.radius * a.radius, mb = b.radius * b.radius, wa = mb / (ma + mb), wb = ma / (ma + mb);
+      a.nudge(-nx * push * wa, -nz * push * wa);
+      b.nudge(nx * push * wb, nz * push * wb);
+    }
   }
 }
