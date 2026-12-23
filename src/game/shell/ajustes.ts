@@ -28,6 +28,8 @@ export function medirRefresco(): Promise<number> {
       pantalla.hz = comunes.reduce((m, c) => (Math.abs(c - hz) < Math.abs(m - hz) ? c : m), 60);
       resolve(pantalla.hz);
     };
+    const forzado = parseInt(new URLSearchParams(location.search).get("hz") ?? "", 10);   // ?hz=90 simula esa pantalla (pruebas)
+    if (forzado >= 30) { pantalla.hz = forzado; resolve(forzado); return; }
     requestAnimationFrame(paso);
     setTimeout(() => resolve(pantalla.hz), 1200);   // pestaña oculta: requestAnimationFrame no corre; no bloquea la carga
   });
@@ -55,14 +57,17 @@ export function guardarFps(v: FpsElegido | null): void {
   try { if (v === null) localStorage.removeItem(K_FPS); else localStorage.setItem(K_FPS, String(v)); } catch { /* sin almacenamiento */ }
 }
 
+/** Límite absoluto de cuadros por segundo del juego, en cualquier pantalla (60, 90, 120 o 144 Hz). */
+export const FPS_LIMITE = 60;
+
 /** Tope efectivo: ?fps= en la dirección, luego la elección guardada, luego 60 en celular (la resolución dinámica baja píxeles si no se sostiene; visor y PC: sin tope).
  *  Mientras no haya elección explícita nunca baja a 30: la resolución dinámica es la que cede, no la fluidez. */
 export function fpsMaximo(): number {
   const q = parseInt(new URLSearchParams(location.search).get("fps") ?? "", 10);
-  if (q > 0) return q;
+  if (q > 0) return Math.min(q, FPS_LIMITE);
   const g = leerFps();
-  if (g !== null) return g;
-  return esCelular() ? 60 : 0;
+  if (g !== null && g > 0) return g;
+  return FPS_LIMITE;   // nunca más de 60, ni siquiera "sin tope" ni en pantallas de 90/120/144 Hz
 }
 
 export interface Recomendacion { calidad: QualityName; fps: FpsElegido; motivo: string }

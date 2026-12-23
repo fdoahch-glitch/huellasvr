@@ -1,9 +1,9 @@
 import type { GameContext } from "../context";
-import { getState, isVisorActive } from "./state";
+import { getState } from "./state";
 import { adapt } from "./stereo";
 import { atmosState } from "../atmosphere/state";
 import { perfState } from "../shell/perfReport";
-import { fpsMaximo } from "../shell/ajustes";
+import { fpsMaximo, pantalla } from "../shell/ajustes";
 import { nitidezLite } from "./nitidez";
 import { detalle, fijarDetalle } from "./detalle";
 
@@ -12,7 +12,8 @@ export async function setupPerf(ctx: GameContext): Promise<void> {
   const st = getState(ctx);
   const minKeep = 10;
   const dbg = new URLSearchParams(location.search).get("debug");
-  let acc = 0, n = 0, pt = 0, elapsed = 0;
+  let acc = 0, n = 0, pt = 0, elapsed = 0, ultReal = 0, jitter = "";
+  const intervalos: number[] = [];
 
   st.fixPR();
   const onResize = (): void => { window.setTimeout(() => st.fixPR(), 80); window.setTimeout(() => st.fixPR(), 600); };
@@ -32,7 +33,7 @@ export async function setupPerf(ctx: GameContext): Promise<void> {
   const S = atmosState(ctx);
   const gob = perfState.gobierno;
   gob.cap = adapt.cap; gob.detalle = detalle.factor;
-  const objetivo = (): number => { const f = fpsMaximo(); return f > 0 && !isVisorActive() ? Math.min(f, 60) : 60; };
+  const objetivo = (): number => fpsMaximo();   // siempre 60 (o 30 si se eligió): ver FPS_LIMITE
   let ventana = 0, nCuadros = 0, tardios = 0, picos = 0, tEspera = 0;
   let buenas = 0, ultimaBajada = -99, fpsAntes = 0, inutiles = 0, bloqueoHasta = 0, subidaDesde = -99, capAntesSubida = adapt.cap, detSubida = -99;
   let tPrev = performance.now();
@@ -90,10 +91,19 @@ export async function setupPerf(ctx: GameContext): Promise<void> {
     if (elapsed - pt > 0.7) { pt = elapsed; st.fixPR(); }
     if (!ctx.dinos.length || dt > 0.5) return;
     acc += dt; n++;
+    const real = performance.now(); if (ultReal) intervalos.push(real - ultReal); ultReal = real;
     if (acc < 4) return;
     const fps = n / acc;
     acc = 0; n = 0;
-    if (box) box.textContent = `${ctx.engine.name} · ${fps.toFixed(0)} fps · ${ctx.dinos.length} dinos · ${ctx.scene.getActiveMeshes().length} mallas · escala ${ctx.engine.getHardwareScalingLevel().toFixed(2)} · detalle ×${detalle.factor}`;
+    if (box) {
+      intervalos.sort((a, b) => a - b);
+      const med = intervalos[intervalos.length >> 1] || 0, p95 = intervalos[Math.floor(intervalos.length * 0.95)] || 0;
+      const irregulares = intervalos.filter((v) => v > med * 1.4).length / Math.max(1, intervalos.length);
+      jitter = `${pantalla.hz} Hz · tope 60 · cuadro mediano ${med.toFixed(1)} ms · p95 ${p95.toFixed(1)} ms · irregulares ${(irregulares * 100).toFixed(0)} %\n`;
+    }
+    intervalos.length = 0;
+    if (box) box.style.whiteSpace = "pre";
+    if (box) box.textContent = jitter + `${ctx.engine.name} · ${fps.toFixed(0)} fps · ${ctx.dinos.length} dinos · ${ctx.scene.getActiveMeshes().length} mallas · escala ${ctx.engine.getHardwareScalingLevel().toFixed(2)} · detalle ×${detalle.factor}`;
     if (ctx.quality.name === "alta") return;   // en calidad alta nunca se quitan dinosaurios ni resolución
     if (fps < 24) {
       if (ctx.dinos.length > minKeep) {
