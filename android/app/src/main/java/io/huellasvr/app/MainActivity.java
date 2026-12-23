@@ -15,12 +15,6 @@ public class MainActivity extends BridgeActivity {
         fijarPantalla60Hz();
     }
 
-    @Override
-    protected void onResume() {
-        super.onResume();
-        fijarPantalla60Hz();
-    }
-
     /** El juego va siempre a 60 fps: pide al sistema que la pantalla también funcione a 60 Hz (en pantallas de 90/120/144 Hz
      *  60 fps no se reparten parejos y se ven a tirones). Elige el modo de 60 Hz con la misma resolución que el actual. */
     private void fijarPantalla60Hz() {
