@@ -1,6 +1,7 @@
 import { Ray, Vector3, type AbstractMesh } from "@babylonjs/core";
 import type { GameContext } from "../context";
 import { getState, showToast } from "./state";
+import { quakeOf } from "../dinos/steps";
 
 /**
  * Balanceo al caminar: la cámara se hunde un poco en cada pisada y se mueve de lado a lado
@@ -137,8 +138,13 @@ export async function setupGait(ctx: GameContext): Promise<void> {
     s.moved = 0;
     s.moving = false;
     const bob = lv.bobY * (visor ? lv.visorBob : 1), sway = visor ? 0 : lv.swayX;
-    cam.position.x = base.x + s.amp * sway * Math.sin(s.phase);
-    cam.position.y = base.y - s.amp * bob * Math.abs(Math.sin(s.phase)) - Math.min(depth, 0.6) * 0.12;
+    // temblor del suelo por pisadas de dinosaurios grandes (se apaga solo; sin temblor en el visor para no marear)
+    const q = quakeOf(ctx);
+    const qa = visor ? 0 : q.amp, tq = performance.now() * 0.001;
+    q.amp *= Math.exp(-dt * 6);
+    if (q.amp < 0.0002) q.amp = 0;
+    cam.position.x = base.x + s.amp * sway * Math.sin(s.phase) + qa * Math.sin(tq * 61);
+    cam.position.y = base.y - s.amp * bob * Math.abs(Math.sin(s.phase)) - Math.min(depth, 0.6) * 0.12 + qa * Math.sin(tq * 47 + 1.3);
     gaitRoll = visor ? 0 : s.amp * lv.roll * Math.sin(s.phase);
   });
 
