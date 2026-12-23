@@ -1,4 +1,7 @@
+import { EYE_HEIGHT } from "../config";
 import type { GameContext } from "../context";
+
+const ojos = `ojos a ${EYE_HEIGHT.toFixed(1).replace(".", ",")} m`;
 
 export interface HudHandle {
   setProgress(percent: number, text: string): void;
@@ -16,7 +19,7 @@ export function setupHud(ctx: GameContext, opts: { dinoCount: number; real: bool
   const hud = byId("hud");
   byId("loader").querySelector("h1")!.textContent = opts.hub ? "HUELLAS" : world.title;
   loader.querySelector(".sub")!.textContent = opts.hub ? "por Marité Villablanca" : world.sub;
-  hud.querySelector(".title")!.textContent = opts.hub ? "Huellas" : world.title + (opts.real ? " · tamaño real" : "");
+  hud.querySelector(".title")!.textContent = opts.hub ? "Huellas" : world.title + (opts.real ? ` · tamaño real · tus ${ojos}` : "");
   byId("loadtext").textContent = opts.hub ? "Cargando…" : `Cargando dinosaurios… 0 de ${opts.dinoCount}`;
   if (opts.hub) {
     loader.classList.add("hubmode");
@@ -62,7 +65,7 @@ function initRealButton(initial: boolean): void {
   let on = initial;
   button.classList.remove("hidden");
   const paint = (): void => {
-    button.textContent = on ? "🦖 Tamaño real: SÍ" : "🦖 Tamaño real: NO";
+    button.textContent = on ? `🦖 Tamaño real: SÍ · tus ${ojos}` : "🦖 Tamaño real: NO";
     button.classList.toggle("on", on);
   };
   paint();

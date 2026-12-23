@@ -10,7 +10,7 @@ import {
   Vector3
 } from "@babylonjs/core";
 import type { GameContext } from "./context";
-import { buildDinoList, detectQuality, publishedWorlds, type WorldConfig } from "./config";
+import { EYE_HEIGHT, buildDinoList, detectQuality, publishedWorlds, type WorldConfig } from "./config";
 
 export const assetUrl = (path: string): string => new URL(path, document.baseURI).href;
 
@@ -43,7 +43,7 @@ export function createContext(canvas: HTMLCanvasElement, worldKey: string, engin
   scene.skipPointerMovePicking = true;
 
   const rig = new TransformNode("rig", scene);
-  const camera = new UniversalCamera("cam", new Vector3(0, 1.4, 0), scene);
+  const camera = new UniversalCamera("cam", new Vector3(0, EYE_HEIGHT, 0), scene);
   camera.parent = rig;
   camera.minZ = 0.1;
   camera.maxZ = 250;
