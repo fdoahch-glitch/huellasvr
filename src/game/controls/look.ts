@@ -1,5 +1,6 @@
 import { Quaternion } from "@babylonjs/core";
 import type { GameContext } from "../context";
+import { gaitRoll } from "./gait";
 import { getState } from "./state";
 
 type Q = [number, number, number, number];
@@ -63,6 +64,7 @@ export async function setupLook(ctx: GameContext): Promise<void> {
     if (locked()) { st.yaw = 0; st.pitch = 0; cq.copyFromFloats(0, 0, 0, 1); return; }
     let q = qmul(qy(st.yaw), qx(st.pitch));
     if (st.magic && st.dev) q = qmul(q, deviceQuat(st.dev.alpha, st.dev.beta, st.dev.gamma));
+    if (gaitRoll) q = qmul(q, qz(gaitRoll));   // leve inclinación de cabeza al caminar
     cq.copyFromFloats(q[0], q[1], q[2], q[3]);
   });
 
