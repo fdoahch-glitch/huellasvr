@@ -1,3 +1,4 @@
+import { aplicarAniso } from "./controls/aniso";
 import {
   Color3,
   Color4,
@@ -37,6 +38,7 @@ export function createContext(canvas: HTMLCanvasElement, worldKey: string, engin
   });
 
   const scene = new Scene(eng);
+  aplicarAniso(scene, quality.name === "baja");
   scene.useRightHandedSystem = true;
   scene.clearColor = new Color4(0.55, 0.7, 0.8, 1);
   scene.ambientColor = new Color3(0, 0, 0);
