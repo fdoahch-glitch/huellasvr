@@ -73,22 +73,13 @@ export function initAudio(ctx: GameContext): void {
     const P = PROFILES[ctx.worldKey] ?? FALLBACK;
     // Viento: ruido rosa pasa-bajos cuyo tono y volumen se mueven con tres ondas lentas que no coinciden entre sí.
     const wind = src(P.windF * 0.8, "lowpass", 0.3 + P.windQ * 0.4), wg = C.createGain();
-    wg.gain.value = 0.2 * P.wind;
+    wg.gain.value = 0.3 * P.wind;
     wind.connect(wg);
     wg.connect(master);
     lfoTo(0.043, P.windF * 0.35, wind.frequency);
     lfoTo(0.071, P.windF * 0.2, wind.frequency);
     lfoTo(0.057, 0.09 * P.gust * Math.min(1, P.wind), wg.gain);
     lfoTo(0.13, 0.04 * P.gust * Math.min(1, P.wind), wg.gain);
-    if (P.windQ > 1) {
-      // silbido fino del desierto: una banda estrecha y muy tenue que sube y baja
-      const wh = src(P.windF * 2.2, "bandpass", 6), whg = C.createGain();
-      whg.gain.value = 0.035 * P.wind;
-      wh.connect(whg);
-      whg.connect(master);
-      lfoTo(0.05, 0.03, whg.gain);
-      lfoTo(0.061, P.windF * 0.4, wh.frequency);
-    }
     // Agua: ruido rosa en banda media con borboteo lento (no un chorro uniforme).
     const wat = src(650, "bandpass", 0.6), wag = C.createGain();
     wag.gain.value = 0.1 * P.water;
@@ -98,48 +89,44 @@ export function initAudio(ctx: GameContext): void {
     lfoTo(0.83, 0.025 * P.water, wag.gain);
     lfoTo(0.09, 180, wat.frequency);
     // Lluvia: ruido rosa suavizado por arriba y sin graves, para que sea gotas y no siseo.
-    const rain0 = src(1500, "highpass", 0.4), rain = C.createBiquadFilter(), rainG = C.createGain();
+    const rain0 = src(700, "highpass", 0.4), rain = C.createBiquadFilter(), rainG = C.createGain();
     rain.type = "lowpass";
-    rain.frequency.value = 6500;
+    rain.frequency.value = 5000;
     rain0.connect(rain);
     rainG.gain.value = 0;
     rain.connect(rainG);
     rainG.connect(master);
-    // Grillos: tono puro en ráfagas cortas que a su vez aparecen y se van despacio.
-    const cr = C.createOscillator(), cg = C.createGain(), cl = C.createOscillator(), clg = C.createGain(), cricG = C.createGain(), cs = C.createGain();
-    cr.frequency.value = 4300;
+    // Grillos: ruido en banda media (nunca un tono puro) en ráfagas cortas que aparecen y se van despacio.
+    const cr = src(2600, "bandpass", 1.1), cr2 = C.createBiquadFilter(), cg = C.createGain(), cl = C.createOscillator(), clg = C.createGain(), cricG = C.createGain(), cs = C.createGain();
+    cr2.type = "lowpass";
+    cr2.frequency.value = 3600;
     cl.type = "triangle";
-    cl.frequency.value = 11;
+    cl.frequency.value = 9;
     clg.gain.value = 0.5;
     cg.gain.value = 0.5;
     cl.connect(clg);
     clg.connect(cg.gain);
-    cr.connect(cg);
+    cr.connect(cr2);
+    cr2.connect(cg);
     cs.gain.value = 0.55;
     lfoTo(0.4, 0.45, cs.gain);
     cg.connect(cs);
     cricG.gain.value = 0;
     cs.connect(cricG);
     cricG.connect(master);
-    cr.start();
     cl.start();
-    // Insectos de día: tono suave que respira (cigarras), sin ruido agudo.
-    const ins = C.createOscillator(), ins2 = C.createOscillator(), insG = C.createGain(), insS = C.createGain();
-    ins.frequency.value = 3600 + Math.random() * 600;
-    ins2.frequency.value = ins.frequency.value * 1.5;
-    const i2g = C.createGain();
-    i2g.gain.value = 0.3;
+    // Insectos de día: zumbido suave de ruido en banda ancha que respira (cigarras), sin tono agudo sostenido.
+    const ins = src(1800, "bandpass", 0.7), ins2 = C.createBiquadFilter(), insG = C.createGain(), insS = C.createGain();
+    ins2.type = "lowpass";
+    ins2.frequency.value = 3000;
     insS.gain.value = 0.5;
     lfoTo(0.17, 0.4, insS.gain);
-    lfoTo(26 + Math.random() * 6, 0.1, insS.gain);
-    ins.connect(insS);
-    ins2.connect(i2g);
-    i2g.connect(insS);
+    lfoTo(17 + Math.random() * 5, 0.12, insS.gain);
+    ins.connect(ins2);
+    ins2.connect(insS);
     insG.gain.value = 0;
     insS.connect(insG);
     insG.connect(master);
-    ins.start();
-    ins2.start();
     // Retumbar lejano: ruido rosa muy grave y lento
     const rum = src(90, "lowpass", 0.5), rumG = C.createGain(), rumS = C.createGain();
     rumG.gain.value = 0;
@@ -248,10 +235,10 @@ export async function setupAudio(ctx: GameContext): Promise<void> {
     const a = S.audio;
     if (!a) return;
     const m = ctx.env.mute ? 0 : 1, R = ctx.env.rain;
-    a.rainG.gain.value = 0.16 * R * m;
-    a.cricG.gain.value = 0.012 * S.star * (1 - R) * m;
+    a.rainG.gain.value = 0.3 * R * m;
+    a.cricG.gain.value = 0.02 * S.star * (1 - R) * m;
     // de día se oyen insectos; el retumbar lejano sube un poco de noche y con lluvia
-    a.insG.gain.value = 0.02 * a.prof.insects * (1 - S.star) * (1 - R) * m;
+    a.insG.gain.value = 0.03 * a.prof.insects * (1 - S.star) * (1 - R) * m;
     a.rumG.gain.value = 0.06 * a.prof.rumble * (0.6 + 0.4 * S.star + 0.4 * R) * m;
     a.master.gain.value = ctx.env.mute ? 0 : 0.7;
     // El oyente sigue la cabeza (también en el visor) para que el sonido con dirección gire con la mirada.
