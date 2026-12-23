@@ -3,6 +3,7 @@ import type { DinoAgent, GameContext } from "../context";
 import type { DinoInstance } from "../config";
 import type { Fx } from "./fx";
 import type { InfoCard } from "./card";
+import { dinoStep } from "./steps";
 import { GAIT, type HerdState, type HerdWater } from "./herd";
 import { Animator, applyClip, instantiate, loadSpecies, measure, type Model } from "./models";
 import { createPanel, type Panel } from "./panel";
@@ -109,7 +110,8 @@ export class Dino implements DinoAgent {
   private tx = 0;
   private tz = 0;
   private heading = Math.random() * 6.28;
-  private goal: "visit" | "drink" | "rest" | null = null;
+  private goal: "visit" | "drink" | "rest" | "flee" | null = null;
+  private sacc = 0;
   private running = false;
   private angDiff = 0;
   private drankStamp = -1;
@@ -400,6 +402,11 @@ export class Dino implements DinoAgent {
           this.side = -this.side;
           sys.fx.print(o.x - (mdz / md) * this.side * L * 0.09, gy, o.z + (mdx / md) * this.side * L * 0.09, ang, Math.max(0.35, L * 0.11));
         }
+        this.sacc += md;
+        if (L >= 1.5 && this.sacc > Math.max(0.8, L * (this.running ? 0.5 : 0.36))) {
+          this.sacc = 0;
+          dinoStep(ctx, o.x, gy, o.z, L, this.running, Math.hypot(o.x - V.x, o.z - V.z));
+        }
         if (L >= 1.5 && this.dacc > Math.max(0.9, L * 0.4) && (this.running || Math.random() < 0.35)) {
           this.dacc = 0;
           sys.fx.dust(o.x, gy, o.z, Math.max(0.5, L * 0.16));
@@ -511,6 +518,25 @@ export class Dino implements DinoAgent {
       }
     }
     this.settle(t);
+  }
+
+  /** Estampida breve: corre alejándose del jugador unos metros y después retoma su vida. */
+  stampede(px: number, pz: number): void {
+    if (!this.ready || this.state === "look") return;
+    const ctx = this.sys.ctx, o = this.root.position;
+    let dx = o.x - px, dz = o.z - pz;
+    const l = Math.hypot(dx, dz) || 1;
+    dx /= l; dz /= l;
+    const a = (Math.random() - 0.5) * 0.9, c = Math.cos(a), s = Math.sin(a), run = 26 + Math.random() * 16;
+    let tx = o.x + (dx * c - dz * s) * run, tz = o.z + (dx * s + dz * c) * run;
+    if (!ctx.terrain.terrainOK(tx, tz)) { tx = this.homeX; tz = this.homeZ; }
+    this.tx = tx;
+    this.tz = tz;
+    this.goal = "flee";
+    this.running = true;
+    this.state = "walk";
+    this.anim("Run");
+    if (Math.random() < 0.4) this.roar(1.2);
   }
 
   /** Apoya en el suelo siguiendo la pendiente y orienta el cuerpo. */
