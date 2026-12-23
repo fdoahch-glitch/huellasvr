@@ -9,7 +9,7 @@ export interface InfoCard extends InfoCardApi {
   dispose(): void;
 }
 
-/** Ficha delante del jugador. Se cierra al tocarla, a los 9 s o con close(). */
+/** Ficha delante del jugador. Se cierra al tocarla, a los 5 s o con close(). */
 export function createInfoCard(ctx: GameContext, onClose: (d: DinoAgent) => void): InfoCard {
   const scene: Scene = ctx.scene;
   let panel: Panel | null = null;
@@ -54,7 +54,7 @@ export function createInfoCard(ctx: GameContext, onClose: (d: DinoAgent) => void
       m.rotation.set(0, Math.atan2(cp.x - dp.x, cp.z - dp.z), 0);
       m.setEnabled(true);
       clearTimeout(timer);
-      timer = window.setTimeout(() => card.close(), 9000);
+      timer = window.setTimeout(() => card.close(), 5000);
     },
     dispose() {
       clearTimeout(timer);
