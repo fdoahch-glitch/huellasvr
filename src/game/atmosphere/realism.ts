@@ -104,10 +104,10 @@ export async function setupRealism(ctx: GameContext): Promise<void> {
   const sun = ctx.lights.sun;
   sun.autoUpdateExtends = false;
   sun.autoCalcShadowZBounds = false;
-  sun.orthoLeft = -45;
-  sun.orthoRight = 45;
-  sun.orthoTop = 45;
-  sun.orthoBottom = -45;
+  sun.orthoLeft = -48;
+  sun.orthoRight = 48;
+  sun.orthoTop = 48;
+  sun.orthoBottom = -48;
   sun.shadowMinZ = 1;
   sun.shadowMaxZ = 160;
   const sg = new ShadowGenerator(ctx.quality.name === "alta" && !/Android|iPhone|iPad|Mobi/i.test(navigator.userAgent) ? 2048 : 1024, sun);
@@ -155,10 +155,10 @@ export async function setupRealism(ctx: GameContext): Promise<void> {
       sun.position.set(v.x + off.x, off.y, v.z + off.z);
       return;
     }
-    // sombra guardada: se redibuja solo si caminaste > 9 m, aparecieron objetos nuevos o durante la carga
+    // sombra guardada: se redibuja solo si caminaste > 15 m (cada redibujo es un tirón: menos veces = menos tirones; el mapa cubre 48 m a cada lado), aparecieron objetos nuevos o durante la carga
     const mv = Math.hypot(v.x - last.x, v.z - last.z);
     rt += 0.15;
-    if (mv > 9 || dirty || (n < 90 && rt >= 0.6)) {
+    if (mv > 15 || dirty || (n < 90 && rt >= 0.6)) {
       rt = 0;
       dirty = false;
       last.set(v.x, 0, v.z);
