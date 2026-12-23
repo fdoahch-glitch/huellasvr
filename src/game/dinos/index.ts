@@ -79,9 +79,22 @@ export async function setupDinos(ctx: GameContext): Promise<void> {
   card = createInfoCard(ctx, (d) => (d as Dino).onCardClosed());
   ctx.card = card;
 
+  // Estampida breve: si el jugador pasa mucho rato rodeado de la manada, esta sale corriendo y le deja el paso libre.
+  let crowdT = 0, cool = 20;
   ctx.onFrame((dt) => {
     view.update();
     for (const d of dinos) d.update(dt);
+    if (!ctx.world.herd || dinos.length < 3) return;
+    cool -= dt;
+    const px = ctx.rig.position.x, pz = ctx.rig.position.z;
+    let n = 0;
+    for (const d of dinos) if (d.ready && Math.hypot(d.x - px, d.z - pz) < 7 + d.length * 0.5) n++;
+    crowdT = n >= 3 ? crowdT + dt : Math.max(0, crowdT - dt * 2);
+    if (crowdT > 14 && cool <= 0) {
+      crowdT = 0;
+      cool = 70;
+      for (const d of dinos) if (d.ready && Math.hypot(d.x - px, d.z - pz) < 45) d.stampede(px, pz);
+    }
   });
 
   // un toque sobre un dinosaurio abre su ficha
