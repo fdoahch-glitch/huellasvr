@@ -46,14 +46,32 @@ export function actualizarTinteDinos(ctx: GameContext, sol: Color3, hemi: Color3
   for (const p of lista) p.m.albedoColor.set(p.base.r * tmpTinte.r, p.base.g * tmpTinte.g, p.base.b * tmpTinte.b);
 }
 
-export function skinContainer(ctx: GameContext, container: AssetContainer, _src: string, _len: number): void {
+/* Contraste con el entorno: en sus mundos el Arackar (arena clara sobre suelo claro), el Atacamatitan (naranja sobre tierra roja) y el
+   Stegouros (marrón dorado sobre pasto seco) se confundían con el suelo. Se multiplica su albedo por un color más oscuro y frío (opuesto al
+   del suelo): sube el contraste de valor y de matiz sin shaders ni texturas nuevas. En la portada no se aplica (allí hay fondo propio).
+   ?contraste=0 lo apaga. */
+const CONTRASTE: Record<string, [number, number, number]> = {
+  arackar: [0.4, 0.5, 0.48],
+  atacamatitan: [0.46, 0.62, 0.66],
+  stegouros: [0.4, 0.54, 0.64]
+};
+
+function contrasteDe(ctx: GameContext, src: string): [number, number, number] | null {
+  if (ctx.worldKey === "portada" || new URLSearchParams(location.search).get("contraste") === "0") return null;
+  for (const k in CONTRASTE) if (src.includes(k)) return CONTRASTE[k];
+  return null;
+}
+
+export function skinContainer(ctx: GameContext, container: AssetContainer, src: string, _len: number): void {
   if (new URLSearchParams(location.search).get("skin") === "0") return;
   try {
     const q = ctx.quality.name;
     const max = ctx.engine.getCaps().maxAnisotropy || 4;
     const A = Math.max(1, Math.min(max, q === "baja" ? 4 : q === "media" ? 8 : 16));
+    const cf = contrasteDe(ctx, src);
     for (const m of container.materials) {
       if (!(m instanceof PBRMaterial)) continue;
+      if (cf) m.albedoColor.set(m.albedoColor.r * cf[0], m.albedoColor.g * cf[1], m.albedoColor.b * cf[2]);
       if (new URLSearchParams(location.search).get("tinte") !== "0") {
         let l = pielesPorEscena.get(ctx.scene);
         if (!l) { l = []; pielesPorEscena.set(ctx.scene, l); }
