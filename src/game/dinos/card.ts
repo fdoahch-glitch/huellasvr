@@ -6,8 +6,13 @@ import { getState } from "../controls/state";
 
 const GROUP = 3; // grupo de render aparte: se dibuja encima de todo (como depthTest=false en el original)
 
+/** Distancia (m, desde el borde del dinosaurio) desde la que se permite abrir la ficha, y a la que se cierra si te acercas. */
+export const CARD_OPEN_MIN = 10;
+export const CARD_CLOSE_NEAR = 7;
+
 export interface InfoCard extends InfoCardApi {
-  show(d: DinoAgent, sizeMax: number): void;
+  /** Abre la ficha; no hace nada (devuelve false) si estás cerca del dinosaurio. */
+  show(d: DinoAgent, sizeMax: number): boolean;
   dispose(): void;
 }
 
@@ -20,6 +25,7 @@ export function createInfoCard(ctx: GameContext, onClose: (d: DinoAgent) => void
   let timer = 0;
   let openedAt = 0;
   let curId = "";
+  let curSize = 0;
   scene.setRenderingAutoClearDepthStencil(GROUP, true, true, true);
 
   const card: InfoCard = {
@@ -35,7 +41,10 @@ export function createInfoCard(ctx: GameContext, onClose: (d: DinoAgent) => void
       if (d) onClose(d);
     },
     show(d, sizeMax) {
+      const cp0 = ctx.camera.globalPosition, dp0 = d.root.position;
+      if (Math.hypot(dp0.x - cp0.x, dp0.z - cp0.z) - sizeMax * 0.5 < CARD_OPEN_MIN) return false;
       if (dino && dino !== d) onClose(dino);
+      curSize = sizeMax;
       dino = d;
       openedAt = performance.now();
       const title = d.name ?? d.id;
@@ -71,6 +80,7 @@ export function createInfoCard(ctx: GameContext, onClose: (d: DinoAgent) => void
       m.setEnabled(true);
       clearTimeout(timer);
       timer = window.setTimeout(() => card.close(), 5000);
+      return true;
     },
     dispose() {
       clearTimeout(timer);
@@ -81,6 +91,13 @@ export function createInfoCard(ctx: GameContext, onClose: (d: DinoAgent) => void
       dino = null;
     }
   };
+
+  // histéresis: si te acercas al dinosaurio con la ficha abierta, se cierra
+  ctx.onFrame(() => {
+    if (!dino || !mesh || !mesh.isEnabled()) return;
+    const cp = ctx.camera.globalPosition, dp = dino.root.position;
+        if (Math.hypot(dp.x - cp.x, dp.z - cp.z) - curSize * 0.5 < CARD_CLOSE_NEAR) card.close();
+  });
 
   // un toque sobre la ficha la cierra
   const obs = scene.onPointerObservable.add((pi) => {
