@@ -2,6 +2,8 @@ import { Ray, Vector3, type AbstractMesh } from "@babylonjs/core";
 import type { GameContext } from "../context";
 import { getState, showToast } from "./state";
 import { quakeOf } from "../dinos/steps";
+import { atmosState } from "../atmosphere/state";
+import { pick, playClip } from "../atmosphere/samples";
 
 /**
  * Balanceo al caminar: la cámara se hunde un poco en cada pisada y se mueve de lado a lado
@@ -58,38 +60,15 @@ function makeWaterProbe(ctx: GameContext): (x: number, z: number) => number {
   };
 }
 
-/** Pisada: golpe sordo en tierra; chapoteo si hay agua. Se crea tras el primer gesto del usuario. */
+/** Pisada del jugador: grabaciones reales de tierra y hojas, o de chapoteo si hay agua. Sin audio listo, silencio. */
 function makeStepSound(ctx: GameContext): (water: number) => void {
-  let ac: AudioContext | null = null;
-  let buf: AudioBuffer | null = null;
   return (water) => {
     if (ctx.env.mute) return;
-    try {
-      if (!ac) {
-        const C = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-        ac = new C();
-        buf = ac.createBuffer(1, ac.sampleRate * 0.4, ac.sampleRate);
-        const d = buf.getChannelData(0);
-        for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-      }
-      if (ac.state === "suspended") void ac.resume();
-      const src = ac.createBufferSource();
-      src.buffer = buf;
-      const f = ac.createBiquadFilter();
-      const g = ac.createGain();
-      const t = ac.currentTime;
-      if (water > 0.04) {
-        f.type = "bandpass"; f.frequency.value = 1400 + Math.random() * 900; f.Q.value = 0.9;
-        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.10 + Math.min(water, 0.8) * 0.12, t + 0.03);
-        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.32);
-      } else {
-        f.type = "lowpass"; f.frequency.value = 260 + Math.random() * 160;
-        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.07, t + 0.012);
-        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
-      }
-      src.connect(f); f.connect(g); g.connect(ac.destination);
-      src.start(t, Math.random() * 0.2, 0.4);
-    } catch { /* sin audio */ }
+    const A = atmosState(ctx).audio;
+    if (!A || !A.samples || A.ctx.state !== "running") return;
+    const C = A.ctx, t = C.currentTime;
+    if (water > 0.04) playClip(C, pick(A.samples.splash), t, 0.9 + Math.random() * 0.2, 0.35 + Math.min(water, 0.8) * 0.5, A.master);
+    else playClip(C, pick(A.samples.earth), t, 0.9 + Math.random() * 0.2, 0.45, A.master);
   };
 }
 const states = new WeakMap<GameContext, GaitState>();
@@ -132,7 +111,7 @@ export async function setupGait(ctx: GameContext): Promise<void> {
     s.phase += (s.moved / (STRIDE * (depth > 0.04 ? 1.35 : 1))) * Math.PI * 2;
     if (Math.floor(s.phase / Math.PI) > Math.floor(ph0 / Math.PI) && performance.now() - lastStep > 180) {
       lastStep = performance.now();
-      if (!visor) step(depth);
+      step(depth);
       ctx.events.dispatchEvent(new CustomEvent("footstep", { detail: { water: depth } }));   // el mando vibra suave en cada pisada
     }
     s.moved = 0;

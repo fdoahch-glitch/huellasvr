@@ -1,26 +1,42 @@
-import type { GameContext } from "../context";
-import { loadSamples, loopSource, pick, playClip, type Samples } from "./samples";
-import { atmosState, type AmbientProfile } from "./state";
+import type { DinoAgent, GameContext } from "../context";
+import { loadSamples, loopSource, pick, playClip } from "./samples";
+import { atmosState, type AmbientProfile, type AudioState } from "./state";
 
-/** Un paisaje sonoro distinto por mundo. */
+/** Un paisaje sonoro distinto por mundo (solo mezcla de grabaciones reales: nada se sintetiza por código). */
 const PROFILES: Record<string, AmbientProfile> = {
-  // valle: pradera húmeda, mucha vida
-  valle: { wind: 0.7, windF: 420, windQ: 0.5, gust: 0.8, water: 0.5, insects: 1, rumble: 0.3, bird: 2.6, birdLo: 1800, birdHi: 4200, frog: 0.5 },
-  // patagonia: viento grande y ráfagas, agua fría, pocas aves graves
-  patagonia: { wind: 1.5, windF: 330, windQ: 0.4, gust: 1.8, water: 1, insects: 0.1, rumble: 0.4, bird: 9, birdLo: 900, birdHi: 2000, frog: 0 },
-  // aysén jurásico: selva densa, zumbido fuerte, ranas, retumbar profundo
-  aysen: { wind: 0.5, windF: 380, windQ: 0.6, gust: 0.6, water: 1.2, insects: 1.6, rumble: 1, bird: 4.5, birdLo: 700, birdHi: 1500, frog: 1.4 },
-  // atacama: desierto seco, silbido fino del viento, casi sin vida
-  atacama: { wind: 1.2, windF: 700, windQ: 1.4, gust: 1.5, water: 0, insects: 0.25, rumble: 0.7, bird: 14, birdLo: 2200, birdHi: 3600, frog: 0 }
+  valle: { wind: 0.7, gust: 0.8, water: 0.5 },
+  patagonia: { wind: 1.5, gust: 1.8, water: 1 },
+  aysen: { wind: 0.5, gust: 0.6, water: 1.2 },
+  atacama: { wind: 1.2, gust: 1.5, water: 0 }
 };
-PROFILES.arackar = { ...PROFILES.atacama, water: 0.6, bird: 11 };
+PROFILES.arackar = { ...PROFILES.atacama, water: 0.6 };
 PROFILES.atacamatitan = { ...PROFILES.atacama, water: 0.5 };
 PROFILES.valle3d = PROFILES.valle;
 PROFILES.atacama3d = PROFILES.atacama;
 PROFILES.atacama360 = PROFILES.atacama;
 const FALLBACK = PROFILES.valle;
 
-/** Audio procedural (viento, agua, lluvia, grillos, bramidos lejanos). Se crea tras el primer gesto del usuario. */
+const spatialOn = (): boolean => new URLSearchParams(location.search).get("audio3d") !== "0";
+const setPos = (n: PannerNode, x: number, y: number, z: number): void => {
+  if (n.positionX) { n.positionX.value = x; n.positionY.value = y; n.positionZ.value = z; } else n.setPosition(x, y, z);
+};
+
+/** Alcance (m) hasta donde se oye la respiración de un animal de largo L, y cuántos respiran a la vez. */
+const breathReach = (L: number): number => 10 + L * 2.2;
+const MAX_BREATH = 3;
+/** El río se oye desde esta distancia (m); más lejos ya no. */
+const RIVER_REACH = 160;
+const DIRS: [number, number][] = Array.from({ length: 8 }, (_, i) => [Math.cos((i * Math.PI) / 4), Math.sin((i * Math.PI) / 4)]);
+
+interface Breather { src: AudioBufferSourceNode; pan: PannerNode; gain: GainNode }
+
+/**
+ * Audio del mundo, solo con grabaciones reales (CC0). Se crea tras el primer gesto del usuario.
+ * - Viento entre las hojas y lluvia: ambiente general.
+ * - Agua: un río grabado colocado en el agua más cercana; se oye según los metros y desde su lado.
+ * - Respiración de los animales grandes cuando el jugador se acerca, y rugidos/pisadas con dirección.
+ * Mientras las grabaciones no llegan no suena nada (no hay respaldo sintetizado).
+ */
 export function initAudio(ctx: GameContext): void {
   const S = atmosState(ctx);
   if (ctx.world.hub) return;
@@ -32,91 +48,28 @@ export function initAudio(ctx: GameContext): void {
     const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     const C = new Ctor();
     const master = C.createGain();
-    master.gain.value = 0.7;
+    master.gain.value = 0.8;
     master.connect(C.destination);
-    // Ruido rosa (más grave y suave que el blanco) con la costura del bucle fundida: sin siseo agudo ni "clic" cada vuelta.
-    const LEN = 10, FADE = 1.5, sr = C.sampleRate;
-    const nb = C.createBuffer(1, Math.floor(sr * LEN), sr), d = nb.getChannelData(0);
-    const total = d.length + Math.floor(sr * FADE), raw = new Float32Array(total);
-    let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
-    for (let i = 0; i < total; i++) {
-      const w = Math.random() * 2 - 1;
-      b0 = 0.99886 * b0 + w * 0.0555179; b1 = 0.99332 * b1 + w * 0.0750759; b2 = 0.969 * b2 + w * 0.153852;
-      b3 = 0.8665 * b3 + w * 0.3104856; b4 = 0.55 * b4 + w * 0.5329522; b5 = -0.7616 * b5 - w * 0.016898;
-      raw[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362) * 0.11;
-      b6 = w * 0.115926;
-    }
-    const fl = Math.floor(sr * FADE);
-    for (let i = 0; i < d.length; i++) d[i] = raw[i];
-    for (let i = 0; i < fl; i++) { const k = i / fl; d[i] = raw[i] * k + raw[d.length + i] * (1 - k); }
-    const src = (f: number, type: BiquadFilterType, q: number): BiquadFilterNode => {
-      const s = C.createBufferSource();
-      s.buffer = nb;
-      s.loop = true;
-      const fl2 = C.createBiquadFilter();
-      fl2.type = type;
-      fl2.frequency.value = f;
-      fl2.Q.value = q;
-      s.connect(fl2);
-      s.start(0, Math.random() * LEN);
-      return fl2;
-    };
-    /** LFO lento con su profundidad, conectado a un parámetro (variación lenta, nunca un patrón fijo). */
-    const lfoTo = (hz: number, depth: number, target: AudioParam, type: OscillatorType = "sine"): void => {
-      const o = C.createOscillator(), g = C.createGain();
-      o.type = type;
+    const P = PROFILES[ctx.worldKey] ?? FALLBACK;
+    const rainG = C.createGain();
+    rainG.gain.value = 0;
+    rainG.connect(master);
+    const audio: AudioState = { ctx: C, master, rainG, prof: P, samples: null, rainK: 0.9, timer: null, update: null };
+    S.audio = audio;
+    const lfoTo = (hz: number, depth: number, target: AudioParam): void => {
+      const o = C.createOscillator(), g = C.createGain();   // solo mueve un volumen despacio: no se oye
       o.frequency.value = hz;
       g.gain.value = depth;
       o.connect(g);
       g.connect(target);
       o.start();
     };
-    const P = PROFILES[ctx.worldKey] ?? FALLBACK;
-    // Viento: ruido rosa pasa-bajos cuyo tono y volumen se mueven con tres ondas lentas que no coinciden entre sí.
-    const wind = src(P.windF * 0.8, "lowpass", 0.3 + P.windQ * 0.4), wg = C.createGain();
-    wg.gain.value = 0.3 * P.wind;
-    wind.connect(wg);
-    wg.connect(master);
-    lfoTo(0.043, P.windF * 0.35, wind.frequency);
-    lfoTo(0.071, P.windF * 0.2, wind.frequency);
-    lfoTo(0.057, 0.09 * P.gust * Math.min(1, P.wind), wg.gain);
-    lfoTo(0.13, 0.04 * P.gust * Math.min(1, P.wind), wg.gain);
-    // Agua: ruido rosa en banda media con borboteo lento (no un chorro uniforme).
-    const wat = src(650, "bandpass", 0.6), wag = C.createGain();
-    wag.gain.value = 0.1 * P.water;
-    wat.connect(wag);
-    wag.connect(master);
-    lfoTo(0.31, 0.04 * P.water, wag.gain);
-    lfoTo(0.83, 0.025 * P.water, wag.gain);
-    lfoTo(0.09, 180, wat.frequency);
-    // Lluvia: ruido rosa suavizado por arriba y sin graves, para que sea gotas y no siseo.
-    const rain0 = src(700, "highpass", 0.4), rain = C.createBiquadFilter(), rainG = C.createGain();
-    rain.type = "lowpass";
-    rain.frequency.value = 5000;
-    rain0.connect(rain);
-    rainG.gain.value = 0;
-    rain.connect(rainG);
-    rainG.connect(master);
-    // Sin grillos, cigarras ni pájaros cantores: no existían en la era de los dinosaurios (quedan nodos mudos por compatibilidad).
-    const cricG = C.createGain(), insG = C.createGain();
-    // Retumbar lejano: ruido rosa muy grave y lento
-    const rum = src(90, "lowpass", 0.5), rumG = C.createGain(), rumS = C.createGain();
-    rumG.gain.value = 0;
-    rumS.gain.value = 0.7;
-    lfoTo(0.05, 0.3, rumS.gain);
-    rum.connect(rumS);
-    rumS.connect(rumG);
-    rumG.connect(master);
-    const audio = { ctx: C, master, rainG, cricG, insG, rumG, prof: P, samples: null as Samples | null, rainK: 0.3, timer: null as number | null, ambT: null as number | null };
-    S.audio = audio;
-    // Sonidos grabados: cuando llegan, reemplazan al viento, la lluvia y el agua sintetizados.
     void loadSamples(C).then((smp) => {
       if (!smp || S.audio !== audio || C.state === "closed") return;
       audio.samples = smp;
       // Viento: dos tramos de viento entre las hojas que se turnan despacio; las ráfagas suben y bajan el volumen.
-      wg.disconnect();
       const wmix = C.createGain();
-      wmix.gain.value = Math.min(1.6, 0.9 * P.wind + 0.25);
+      wmix.gain.value = Math.min(1.2, 0.55 * P.wind + 0.15);
       wmix.connect(master);
       const rate = 0.85 + 0.1 * Math.min(2, P.wind);
       for (const [b, hz] of [[smp.windA, 0.037], [smp.windB, 0.053]] as const) {
@@ -128,109 +81,119 @@ export function initAudio(ctx: GameContext): void {
         g.connect(wmix);
       }
       // Lluvia grabada (el volumen lo sigue moviendo el ciclo de lluvia del mundo).
-      const rs = loopSource(C, smp.rain), rg = C.createGain();
-      rg.gain.value = 0;
-      rs.connect(rg);
-      rg.connect(master);
-      rainG.disconnect();
-      audio.rainG = rg;
-      audio.rainK = 0.9;
-      // Río o arroyo grabado donde el mundo tiene agua.
+      loopSource(C, smp.rain).connect(rainG);
+      // Agua grabada, un solo punto sonoro que se coloca en el agua más cercana.
+      let river: { pan: PannerNode; lp: BiquadFilterNode; gain: GainNode } | null = null;
       if (P.water > 0) {
-        wag.disconnect();
-        const vs = loopSource(C, smp.river), vg = C.createGain();
-        vg.gain.value = 0.38 * Math.min(1.4, P.water);
-        lfoTo(0.07, 0.06, vg.gain);
-        vs.connect(vg);
-        vg.connect(master);
+        const vs = loopSource(C, smp.river), lp = C.createBiquadFilter(), gain = C.createGain(), pan = C.createPanner();
+        lp.type = "lowpass";
+        lp.frequency.value = 12000;
+        gain.gain.value = 0;
+        pan.panningModel = spatialOn() ? "HRTF" : "equalpower";
+        pan.distanceModel = "inverse";
+        pan.refDistance = 7;
+        pan.rolloffFactor = 1.25;
+        vs.connect(lp); lp.connect(gain); gain.connect(pan); pan.connect(master);
+        river = { pan, lp, gain };
       }
+      const breathers = new Map<DinoAgent, Breather>();
+      let acc = 1;
+      audio.update = (dt: number): void => {
+        acc += dt;
+        if (acc < 0.12) return;
+        acc = 0;
+        const m = ctx.env.mute ? 0 : 1, p = ctx.camera.globalPosition, t = C.currentTime;
+        if (river) {
+          // ¿a cuántos metros está el agua y de qué lado? Se prueba en 8 direcciones y se elige la más cercana.
+          const d0 = ctx.water.distTo(p.x, p.z);
+          let g = 0, px = p.x, pz = p.z, cut = 12000;
+          if (d0 < RIVER_REACH) {
+            if (d0 <= 0) g = 1;
+            else {
+              let best = d0, bx = 0, bz = 0;
+              for (const [dx, dz] of DIRS) {
+                const d1 = ctx.water.distTo(p.x + dx * 6, p.z + dz * 6);
+                if (d1 < best) { best = d1; bx = dx; bz = dz; }
+              }
+              if (bx === 0 && bz === 0) { bx = 1; bz = 0; }
+              px = p.x + bx * d0; pz = p.z + bz * d0;
+              g = Math.max(0, 1 - d0 / RIVER_REACH);
+            }
+            // el aire se come los agudos con la distancia: lejos suena sordo
+            cut = Math.max(900, 12000 / (1 + d0 / 18));
+          }
+          setPos(river.pan, px, p.y - 1, pz);
+          river.lp.frequency.setTargetAtTime(cut, t, 0.2);
+          river.gain.gain.setTargetAtTime(0.55 * Math.min(1.4, P.water) * g * m, t, 0.25);
+        }
+        // Respiración: los animales grandes más cercanos, cada uno desde su cabeza.
+        const near: { d: DinoAgent; dist: number }[] = [];
+        for (const d of ctx.dinos) {
+          if (d.ready === false || d.length < 4) continue;
+          const dist = Math.hypot(d.x - p.x, d.z - p.z);
+          if (dist < breathReach(d.length)) near.push({ d, dist });
+        }
+        near.sort((a, b) => a.dist - b.dist);
+        const live = new Set(near.slice(0, MAX_BREATH).map((n) => n.d));
+        for (const [d, b] of breathers) {
+          if (live.has(d)) continue;
+          b.gain.gain.setTargetAtTime(0, t, 0.3);
+          b.src.stop(t + 1.5);
+          setTimeout(() => { b.gain.disconnect(); b.pan.disconnect(); }, 1800);
+          breathers.delete(d);
+        }
+        for (const { d, dist } of near.slice(0, MAX_BREATH)) {
+          const L = d.length, R = breathReach(L);
+          let b = breathers.get(d);
+          if (!b) {
+            // animal más grande = respiración más lenta y más grave
+            const src = loopSource(C, pick(smp.breath), Math.max(0.42, Math.min(0.9, 1.1 - L * 0.04)) * (0.95 + Math.random() * 0.1));
+            const gain = C.createGain(), pan = C.createPanner();
+            gain.gain.value = 0;
+            pan.panningModel = spatialOn() ? "HRTF" : "equalpower";
+            pan.distanceModel = "linear";
+            pan.refDistance = 2;
+            pan.maxDistance = R;
+            pan.rolloffFactor = 1;
+            src.connect(gain); gain.connect(pan); pan.connect(master);
+            b = { src, pan, gain };
+            breathers.set(d, b);
+          }
+          setPos(b.pan, d.x, d.root.position.y + Math.max(1.2, L * 0.28), d.z);
+          b.gain.gain.setTargetAtTime(Math.min(1.1, 0.35 + L * 0.05) * m * Math.min(1, (R - dist) / 6), t, 0.3);
+        }
+      };
     });
 
     if (ctx.world.herd) {
       audio.timer = window.setInterval(() => {
-        if (ctx.env.mute || C.state !== "running") return;
-        const t0 = C.currentTime, o = C.createOscillator(), gg = C.createGain(), f = C.createBiquadFilter(), smp = audio.samples;
-        o.type = "sawtooth";
-        o.frequency.setValueAtTime(70 + Math.random() * 40, t0);
-        o.frequency.exponentialRampToValueAtTime(45 + Math.random() * 20, t0 + 1.6);
-        f.type = "lowpass";
-        f.frequency.value = 260;
-        gg.gain.setValueAtTime(0, t0);
-        gg.gain.linearRampToValueAtTime(0.12, t0 + 0.3);
-        gg.gain.linearRampToValueAtTime(0, t0 + 1.7);
-        o.connect(f);
-        f.connect(gg);
+        const smp = audio.samples;
+        if (ctx.env.mute || C.state !== "running" || !smp || !ctx.dinos.length) return;
         // Bramido con dirección: sale de un dinosaurio real y se oye desde donde está (más débil cuanto más lejos).
-        const d = ctx.dinos.length ? ctx.dinos[Math.floor(Math.random() * ctx.dinos.length)] : null;
-        const L = d?.length ?? 8;
+        const d = ctx.dinos[Math.floor(Math.random() * ctx.dinos.length)];
+        const L = d.length ?? 8, t0 = C.currentTime;
         let dest: AudioNode = master;
-        if (d && new URLSearchParams(location.search).get("audio3d") !== "0") {
+        if (spatialOn()) {
           const pn = C.createPanner();
           pn.panningModel = "HRTF";
           pn.distanceModel = "inverse";
           pn.refDistance = 10;
           pn.rolloffFactor = 1.1;
-          if (pn.positionX) { pn.positionX.value = d.x; pn.positionY.value = d.root.position.y + Math.max(1, d.length * 0.25); pn.positionZ.value = d.z; }
-          else pn.setPosition(d.x, d.root.position.y + 1.5, d.z);
+          setPos(pn, d.x, d.root.position.y + Math.max(1, L * 0.25), d.z);
           pn.connect(master);
           dest = pn;
         }
-        if (smp) {
-          // Rugido grabado: cuanto más grande el animal, más grave y más lento.
-          const grp = L < 6 ? smp.roars.chico : L < 14 ? smp.roars.medio : smp.roars.grande;
-          playClip(C, pick(grp), t0, Math.max(0.6, Math.min(1.15, 1.3 - L * 0.035)) * (0.95 + Math.random() * 0.1), 0.9, dest);
-        } else {
-          gg.gain.cancelScheduledValues(t0);
-          gg.gain.setValueAtTime(0, t0);
-          gg.gain.linearRampToValueAtTime(d ? 0.3 : 0.12, t0 + 0.3);
-          gg.gain.linearRampToValueAtTime(0, t0 + 1.7);
-          gg.connect(dest);
-          o.start();
-          o.stop(t0 + 1.8);
-        }
-        d?.roar?.(1.7);
+        // Rugido grabado: cuanto más grande el animal, más grave y más lento.
+        const grp = L < 6 ? smp.roars.chico : L < 14 ? smp.roars.medio : smp.roars.grande;
+        const clip = pick(grp);
+        const src = playClip(C, clip, t0, Math.max(0.6, Math.min(1.15, 1.3 - L * 0.035)) * (0.95 + Math.random() * 0.1), 0.9, dest);
+        src.addEventListener("ended", () => { if (dest !== master) dest.disconnect(); });
+        d.roar?.(1.7);
       }, 9000 + Math.random() * 6000);
     }
-    scheduleVoices(ctx, S, C, master);
   } catch (e) {
     console.warn("audio", e);
   }
-}
-
-/** Voces sueltas del ambiente: pájaros de día y ranas de noche, cada una con su lugar en el estéreo. */
-function scheduleVoices(ctx: GameContext, S: ReturnType<typeof atmosState>, C: AudioContext, out: AudioNode): void {
-  const a = S.audio;
-  if (!a) return;
-  const P = a.prof;
-  const voice = (f0: number, f1: number, dur: number, peak: number, type: OscillatorType, at: number, pan: number): void => {
-    const o = C.createOscillator(), g = C.createGain(), sp = C.createStereoPanner();
-    o.type = type;
-    o.frequency.setValueAtTime(f0, at);
-    o.frequency.exponentialRampToValueAtTime(f1, at + dur);
-    g.gain.setValueAtTime(0, at);
-    g.gain.linearRampToValueAtTime(peak, at + dur * 0.25);
-    g.gain.linearRampToValueAtTime(0, at + dur);
-    sp.pan.value = pan;
-    o.connect(g);
-    g.connect(sp);
-    sp.connect(out);
-    o.start(at);
-    o.stop(at + dur + 0.05);
-  };
-  const tick = (): void => {
-    const quiet = ctx.env.mute || C.state !== "running" || ctx.env.rain > 0.4;
-    if (!quiet) {
-      const t0 = C.currentTime + 0.02, pan = Math.random() * 1.8 - 0.9;
-      if (P.frog > 0 && S.star > 0.3) {
-        // croar de rana: pulsos graves con timbre rasposo
-        const base = 160 + Math.random() * 120, n = 2 + Math.floor(Math.random() * 3);
-        for (let i = 0; i < n; i++) voice(base, base * 0.7, 0.11, 0.02 * Math.min(1, P.frog) * S.star, "sawtooth", t0 + i * 0.17, pan);
-      }
-    }
-    const base = P.bird > 0 ? P.bird : 8;
-    a.ambT = window.setTimeout(tick, (base * 0.5 + Math.random() * base) * 1000 / (P.frog > 0 && S.star > 0.3 ? 1.6 : 1));
-  };
-  a.ambT = window.setTimeout(tick, 2500 + Math.random() * 3000);
 }
 
 /** Alias semantico: llamar dentro de un gesto del usuario (pointerdown/touchend/keydown). */
@@ -243,14 +206,13 @@ export async function setupAudio(ctx: GameContext): Promise<void> {
   const events = ["pointerdown", "touchend", "keydown"] as const;
   for (const e of events) document.addEventListener(e, unlock, { passive: true });
 
-  ctx.onFrame(() => {
+  ctx.onFrame((dt) => {
     const a = S.audio;
     if (!a) return;
     const m = ctx.env.mute ? 0 : 1, R = ctx.env.rain;
     a.rainG.gain.value = a.rainK * R * m;
-    // el retumbar lejano sube un poco de noche y con lluvia (sin grillos ni pájaros cantores: no existían en la era de los dinosaurios)
-    a.rumG.gain.value = 0.06 * a.prof.rumble * (0.6 + 0.4 * S.star + 0.4 * R) * m;
-    a.master.gain.value = ctx.env.mute ? 0 : 0.7;
+    a.update?.(dt);
+    a.master.gain.value = ctx.env.mute ? 0 : 0.8;
     // El oyente sigue la cabeza (también en el visor) para que el sonido con dirección gire con la mirada.
     const L = a.ctx.listener, p = ctx.camera.globalPosition, f = ctx.camera.getForwardRay(1).direction;
     if (L.positionX) {
@@ -268,7 +230,6 @@ export async function setupAudio(ctx: GameContext): Promise<void> {
     const a = S.audio;
     if (a) {
       if (a.timer !== null) clearInterval(a.timer);
-      if (a.ambT !== null) clearTimeout(a.ambT);
       void a.ctx.close().catch(() => undefined);
       S.audio = null;
     }

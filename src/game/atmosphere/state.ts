@@ -23,36 +23,26 @@ export interface CloudLayer {
   base: number;
 }
 
-/** Carácter sonoro de un mundo (todo proceduralmente, sin archivos de audio). */
+/** Carácter sonoro de un mundo (mezcla de grabaciones reales; nada se sintetiza por código). */
 export interface AmbientProfile {
-  /** Viento: nivel, frecuencia central, resonancia y cuánto varían las ráfagas. */
-  wind: number; windF: number; windQ: number; gust: number;
+  /** Viento: nivel y cuánto varían las ráfagas. */
+  wind: number; gust: number;
   /** Agua corriendo (0 si el mundo no tiene). */
   water: number;
-  /** Zumbido de insectos de día/atardecer y retumbar lejano. */
-  insects: number; rumble: number;
-  /** Pájaros: cada cuántos segundos (0 = ninguno), rango de tonos (Hz). */
-  bird: number; birdLo: number; birdHi: number;
-  /** Ranas (de noche o con humedad). */
-  frog: number;
 }
 
 export interface AudioState {
   ctx: AudioContext;
   master: GainNode;
   rainG: GainNode;
-  cricG: GainNode;
-  /** Zumbido de insectos y retumbar lejano del mundo (el volumen lo ajusta cada cuadro). */
-  insG: GainNode;
-  rumG: GainNode;
   prof: AmbientProfile;
-  /** Sonidos grabados, cuando ya llegaron (null: suena la síntesis). */
+  /** Sonidos grabados, cuando ya llegaron (null: todavía no suena nada). */
   samples: import("./samples").Samples | null;
-  /** Nivel de la lluvia por cuadro (cambia al pasar de la síntesis a la grabación). */
+  /** Nivel de la lluvia por cuadro. */
   rainK: number;
   timer: number | null;
-  /** Temporizador de las voces sueltas (pájaros, ranas). */
-  ambT: number | null;
+  /** Colocación del agua y respiración de los animales (se llama cada cuadro cuando ya hay grabaciones). */
+  update: ((dt: number) => void) | null;
 }
 
 /** Estado interno compartido entre los modulos de atmosfera de un mundo. */
