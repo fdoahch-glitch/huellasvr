@@ -11,7 +11,8 @@ const BIT = 0x10000000;
 const VS = `
 precision highp float;
 attribute vec3 position;
-void main(void){ gl_Position = vec4(position.xy, -1.0, 1.0); }`;
+uniform float uAsp;
+void main(void){ gl_Position = vec4(position.x * mix(1.0, uAsp, position.z), position.y, -1.0, 1.0); }`;
 const FS = `
 precision lowp float;
 void main(void){ gl_FragColor = vec4(0.0); }`;
@@ -28,14 +29,15 @@ export function crearMascara(scene: Scene, cams: Camera[]): (() => void) | null 
   const r = radioMascara();
   if (!r) return null;
   const eng = scene.getEngine();
-  const aspect = (eng.getRenderWidth() / 2) / Math.max(1, eng.getRenderHeight());   // proporción de un ojo; el círculo es en píxeles, no en NDC
+  // La proporción de un ojo se lee en CADA cuadro (uniforme `uAsp`): al entrar al visor el canvas aún puede estar en vertical
+  // y, si se fijaba aquí, la máscara quedaba como una elipse angosta que tapaba las nubes fuera de una franja central (el "halo").
   const N = 48, pos: number[] = [], idx: number[] = [];
   for (let i = 0; i < N; i++) {
     const a = (i / N) * Math.PI * 2;
     const c = Math.cos(a), s = Math.sin(a);
-    pos.push(c * r * aspect, s * r, 0);         // borde interior (círculo, en NDC del ojo)
-    const k = 1 / Math.max(Math.abs(c * aspect), Math.abs(s));
-    pos.push(c * aspect * k * 1.5, s * k * 1.5, 0);   // borde exterior (fuera del recuadro)
+    pos.push(c * r, s * r, 1);   // borde interior (círculo); z=1 → el vértice se ensancha con la proporción del ojo
+    const k = 1 / Math.max(Math.abs(c), Math.abs(s));
+    pos.push(c * k * 2.25, s * k * 1.5, 0);   // borde exterior, siempre fuera del recuadro (z=0: sin ensanchar)
   }
   for (let i = 0; i < N; i++) {
     const a = i * 2, b = i * 2 + 1, a2 = ((i + 1) % N) * 2, b2 = a2 + 1;
@@ -45,7 +47,10 @@ export function crearMascara(scene: Scene, cams: Camera[]): (() => void) | null 
   const vd = new VertexData(); vd.positions = pos; vd.indices = idx; vd.applyToMesh(m);
   Effect.ShadersStore["huellasMascaraVertexShader"] = VS;
   Effect.ShadersStore["huellasMascaraFragmentShader"] = FS;
-  const mat = new ShaderMaterial("mascara", scene, "huellasMascara", { attributes: ["position"], uniforms: [] });
+  const mat = new ShaderMaterial("mascara", scene, "huellasMascara", { attributes: ["position"], uniforms: ["uAsp"] });
+  const asp = (): number => Math.max(0.2, (eng.getRenderWidth() / 2) / Math.max(1, eng.getRenderHeight()));
+  const sync = scene.onBeforeRenderObservable.add(() => mat.setFloat("uAsp", asp()));
+  mat.setFloat("uAsp", asp());
   mat.disableColorWrite = true;
   mat.backFaceCulling = false;
   m.material = mat;
@@ -53,5 +58,5 @@ export function crearMascara(scene: Scene, cams: Camera[]): (() => void) | null 
   m.layerMask = BIT;
   for (const c of cams) c.layerMask |= BIT;
   m.freezeWorldMatrix(); m.doNotSyncBoundingInfo = true;
-  return () => { for (const c of cams) c.layerMask &= ~BIT; m.dispose(false, true); };
+  return () => { scene.onBeforeRenderObservable.remove(sync); for (const c of cams) c.layerMask &= ~BIT; m.dispose(false, true); };
 }
