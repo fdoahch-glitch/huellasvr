@@ -23,9 +23,10 @@ const setPos = (n: PannerNode, x: number, y: number, z: number): void => {
 
 /** Alcance (m) hasta donde se oye la respiración de un animal de largo L, y cuántos respiran a la vez. */
 const breathReach = (L: number): number => 10 + L * 2.2;
-const MAX_BREATH = 3;
+const MAX_BREATH = 2;
 /** El río se oye desde esta distancia (m); más lejos ya no. */
 const RIVER_REACH = 160;
+const MASTER_GAIN = 0.7;
 const DIRS: [number, number][] = Array.from({ length: 8 }, (_, i) => [Math.cos((i * Math.PI) / 4), Math.sin((i * Math.PI) / 4)]);
 
 interface Breather { src: AudioBufferSourceNode; pan: PannerNode; gain: GainNode }
@@ -48,8 +49,20 @@ export function initAudio(ctx: GameContext): void {
     const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     const C = new Ctor();
     const master = C.createGain();
-    master.gain.value = 0.8;
-    master.connect(C.destination);
+    master.gain.value = MASTER_GAIN;
+    // Cadena final: quita el subgrave que un parlante de celular no reproduce (solo gasta margen y distorsiona) y un
+    // limitador que impide que la suma de capas pase de 0 dBFS (antes recortaba con animales grandes cerca).
+    const hp = C.createBiquadFilter();
+    hp.type = "highpass";
+    hp.frequency.value = 75;
+    hp.Q.value = 0.5;
+    const lim = C.createDynamicsCompressor();
+    lim.threshold.value = -9;
+    lim.knee.value = 6;
+    lim.ratio.value = 20;
+    lim.attack.value = 0.003;
+    lim.release.value = 0.2;
+    master.connect(hp); hp.connect(lim); lim.connect(C.destination);
     const P = PROFILES[ctx.worldKey] ?? FALLBACK;
     const rainG = C.createGain();
     rainG.gain.value = 0;
@@ -160,7 +173,7 @@ export function initAudio(ctx: GameContext): void {
             breathers.set(d, b);
           }
           setPos(b.pan, d.x, d.root.position.y + Math.max(1.2, L * 0.28), d.z);
-          b.gain.gain.setTargetAtTime(Math.min(1.1, 0.35 + L * 0.05) * m * Math.min(1, (R - dist) / 6), t, 0.3);
+          b.gain.gain.setTargetAtTime(Math.min(0.8, 0.3 + L * 0.04) * m * Math.min(1, (R - dist) / 6), t, 0.3);
         }
       };
     });
@@ -186,7 +199,7 @@ export function initAudio(ctx: GameContext): void {
         // Rugido grabado: cuanto más grande el animal, más grave y más lento.
         const grp = L < 6 ? smp.roars.chico : L < 14 ? smp.roars.medio : smp.roars.grande;
         const clip = pick(grp);
-        const src = playClip(C, clip, t0, Math.max(0.6, Math.min(1.15, 1.3 - L * 0.035)) * (0.95 + Math.random() * 0.1), 0.9, dest);
+        const src = playClip(C, clip, t0, Math.max(0.6, Math.min(1.15, 1.3 - L * 0.035)) * (0.95 + Math.random() * 0.1), 0.8, dest);
         src.addEventListener("ended", () => { if (dest !== master) dest.disconnect(); });
         d.roar?.(1.7);
       }, 9000 + Math.random() * 6000);
@@ -212,7 +225,7 @@ export async function setupAudio(ctx: GameContext): Promise<void> {
     const m = ctx.env.mute ? 0 : 1, R = ctx.env.rain;
     a.rainG.gain.value = a.rainK * R * m;
     a.update?.(dt);
-    a.master.gain.value = ctx.env.mute ? 0 : 0.8;
+    a.master.gain.value = ctx.env.mute ? 0 : MASTER_GAIN;
     // El oyente sigue la cabeza (también en el visor) para que el sonido con dirección gire con la mirada.
     const L = a.ctx.listener, p = ctx.camera.globalPosition, f = ctx.camera.getForwardRay(1).direction;
     if (L.positionX) {
