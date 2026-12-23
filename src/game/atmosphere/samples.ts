@@ -1,11 +1,18 @@
 /**
  * Sonidos grabados (todos CC0, ver public/audio/LICENCIAS.md): viento entre las hojas, lluvia, río, pisadas sueltas y rugidos.
- * Se cargan una vez por AudioContext, sin bloquear el juego: mientras no llegan, suena la síntesis de respaldo.
+ * No hay ningún sonido sintetizado por código: mientras no llegan las grabaciones, simplemente no suena nada.
+ * Se cargan una vez por AudioContext, sin bloquear el juego.
  */
 export interface Clip { buf: AudioBuffer; off: number; dur: number }
 export interface Samples {
   windA: AudioBuffer; windB: AudioBuffer; rain: AudioBuffer; river: AudioBuffer;
   steps: Clip[];
+  /** Pisadas del jugador y de los dinosaurios sobre tierra: barro, hojas, grava y piedra. */
+  earth: Clip[];
+  /** Chapoteos al caminar por el agua. */
+  splash: Clip[];
+  /** Respiración de un animal grande (bucles de varios segundos). */
+  breath: AudioBuffer[];
   /** Rugidos por tamaño del animal: chico (< 6 m), medio y grande (> 14 m). */
   roars: { chico: Clip[]; medio: Clip[]; grande: Clip[] };
 }
@@ -17,6 +24,9 @@ const ROAR_AT: [keyof Samples["roars"], number, number][] = [
   ["medio", 3.167, 0.946], ["medio", 4.213, 1.131], ["medio", 5.445, 0.609], ["medio", 6.154, 1.523],
   ["grande", 7.777, 7.221], ["grande", 15.098, 1.275]
 ];
+
+const EARTH_AT: [number, number][] = [[0, 0.26], [0.36, 0.391], [0.851, 0.474], [1.426, 0.704], [2.229, 0.293]];
+const SPLASH_AT: [number, number][] = [[0, 0.6], [0.7, 0.6], [1.4, 0.6], [2.1, 0.6], [2.8, 0.6], [3.5, 0.6]];
 
 const cache = new WeakMap<AudioContext, Promise<Samples | null>>();
 
@@ -31,12 +41,12 @@ export function loadSamples(C: AudioContext): Promise<Samples | null> {
   if (!p) {
     p = (async () => {
       try {
-        const [windA, windB, rain, river, st, ro] = await Promise.all(["viento_a", "viento_b", "lluvia", "rio", "pisadas", "rugidos"].map((n) => get(C, n)));
+        const [windA, windB, rain, river, st, ro, ea, sp, ba, bb] = await Promise.all(["viento_a", "viento_b", "lluvia", "rio", "pisadas", "rugidos", "tierra", "chapoteo", "respira_a", "respira_b"].map((n) => get(C, n)));
         const roars: Samples["roars"] = { chico: [], medio: [], grande: [] };
         for (const [g, off, dur] of ROAR_AT) roars[g].push({ buf: ro, off, dur });
-        return { windA, windB, rain, river, steps: STEP_AT.map((off) => ({ buf: st, off, dur: STEP_DUR })), roars };
+        return { windA, windB, rain, river, steps: STEP_AT.map((off) => ({ buf: st, off, dur: STEP_DUR })), earth: EARTH_AT.map(([off, dur]) => ({ buf: ea, off, dur })), splash: SPLASH_AT.map(([off, dur]) => ({ buf: sp, off, dur })), breath: [ba, bb], roars };
       } catch (e) {
-        console.warn("audio: no se pudieron cargar los sonidos grabados, se usa la síntesis", e);
+        console.warn("audio: no se pudieron cargar los sonidos grabados (queda en silencio)", e);
         return null;
       }
     })();
