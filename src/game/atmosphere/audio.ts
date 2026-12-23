@@ -33,82 +33,120 @@ export function initAudio(ctx: GameContext): void {
     const master = C.createGain();
     master.gain.value = 0.7;
     master.connect(C.destination);
-    const nb = C.createBuffer(1, C.sampleRate * 3, C.sampleRate), d = nb.getChannelData(0);
-    let last = 0;
-    for (let i = 0; i < d.length; i++) {
+    // Ruido rosa (más grave y suave que el blanco) con la costura del bucle fundida: sin siseo agudo ni "clic" cada vuelta.
+    const LEN = 10, FADE = 1.5, sr = C.sampleRate;
+    const nb = C.createBuffer(1, Math.floor(sr * LEN), sr), d = nb.getChannelData(0);
+    const total = d.length + Math.floor(sr * FADE), raw = new Float32Array(total);
+    let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+    for (let i = 0; i < total; i++) {
       const w = Math.random() * 2 - 1;
-      last = (last + 0.02 * w) / 1.02;
-      d[i] = last * 3.5 + w * 0.15;
+      b0 = 0.99886 * b0 + w * 0.0555179; b1 = 0.99332 * b1 + w * 0.0750759; b2 = 0.969 * b2 + w * 0.153852;
+      b3 = 0.8665 * b3 + w * 0.3104856; b4 = 0.55 * b4 + w * 0.5329522; b5 = -0.7616 * b5 - w * 0.016898;
+      raw[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362) * 0.11;
+      b6 = w * 0.115926;
     }
+    const fl = Math.floor(sr * FADE);
+    for (let i = 0; i < d.length; i++) d[i] = raw[i];
+    for (let i = 0; i < fl; i++) { const k = i / fl; d[i] = raw[i] * k + raw[d.length + i] * (1 - k); }
     const src = (f: number, type: BiquadFilterType, q: number): BiquadFilterNode => {
       const s = C.createBufferSource();
       s.buffer = nb;
       s.loop = true;
-      const fl = C.createBiquadFilter();
-      fl.type = type;
-      fl.frequency.value = f;
-      fl.Q.value = q;
-      s.connect(fl);
-      s.start();
-      return fl;
+      const fl2 = C.createBiquadFilter();
+      fl2.type = type;
+      fl2.frequency.value = f;
+      fl2.Q.value = q;
+      s.connect(fl2);
+      s.start(0, Math.random() * LEN);
+      return fl2;
+    };
+    /** LFO lento con su profundidad, conectado a un parámetro (variación lenta, nunca un patrón fijo). */
+    const lfoTo = (hz: number, depth: number, target: AudioParam, type: OscillatorType = "sine"): void => {
+      const o = C.createOscillator(), g = C.createGain();
+      o.type = type;
+      o.frequency.value = hz;
+      g.gain.value = depth;
+      o.connect(g);
+      g.connect(target);
+      o.start();
     };
     const P = PROFILES[ctx.worldKey] ?? FALLBACK;
-    const wind = src(P.windF, "bandpass", P.windQ), wg = C.createGain();
-    wg.gain.value = 0.18 * P.wind;
+    // Viento: ruido rosa pasa-bajos cuyo tono y volumen se mueven con tres ondas lentas que no coinciden entre sí.
+    const wind = src(P.windF * 0.8, "lowpass", 0.3 + P.windQ * 0.4), wg = C.createGain();
+    wg.gain.value = 0.2 * P.wind;
     wind.connect(wg);
     wg.connect(master);
-    const lfo = C.createOscillator(), lg = C.createGain();
-    lfo.frequency.value = 0.12;
-    lg.gain.value = 0.1 * P.gust * Math.min(1, P.wind);
-    lfo.connect(lg);
-    lg.connect(wg.gain);
-    lfo.start();
-    const wat = src(900, "lowpass", 0.4), wag = C.createGain();
-    wag.gain.value = 0.12 * P.water;
+    lfoTo(0.043, P.windF * 0.35, wind.frequency);
+    lfoTo(0.071, P.windF * 0.2, wind.frequency);
+    lfoTo(0.057, 0.09 * P.gust * Math.min(1, P.wind), wg.gain);
+    lfoTo(0.13, 0.04 * P.gust * Math.min(1, P.wind), wg.gain);
+    if (P.windQ > 1) {
+      // silbido fino del desierto: una banda estrecha y muy tenue que sube y baja
+      const wh = src(P.windF * 2.2, "bandpass", 6), whg = C.createGain();
+      whg.gain.value = 0.035 * P.wind;
+      wh.connect(whg);
+      whg.connect(master);
+      lfoTo(0.05, 0.03, whg.gain);
+      lfoTo(0.061, P.windF * 0.4, wh.frequency);
+    }
+    // Agua: ruido rosa en banda media con borboteo lento (no un chorro uniforme).
+    const wat = src(650, "bandpass", 0.6), wag = C.createGain();
+    wag.gain.value = 0.1 * P.water;
     wat.connect(wag);
     wag.connect(master);
-    const l2 = C.createOscillator(), g2 = C.createGain();
-    l2.frequency.value = 0.7;
-    g2.gain.value = 0.05 * P.water;
-    l2.connect(g2);
-    g2.connect(wag.gain);
-    l2.start();
-    const rain = src(3500, "highpass", 0.5), rainG = C.createGain();
+    lfoTo(0.31, 0.04 * P.water, wag.gain);
+    lfoTo(0.83, 0.025 * P.water, wag.gain);
+    lfoTo(0.09, 180, wat.frequency);
+    // Lluvia: ruido rosa suavizado por arriba y sin graves, para que sea gotas y no siseo.
+    const rain0 = src(1500, "highpass", 0.4), rain = C.createBiquadFilter(), rainG = C.createGain();
+    rain.type = "lowpass";
+    rain.frequency.value = 6500;
+    rain0.connect(rain);
     rainG.gain.value = 0;
     rain.connect(rainG);
     rainG.connect(master);
-    const cr = C.createOscillator(), cg = C.createGain(), cl = C.createOscillator(), clg = C.createGain(), cricG = C.createGain();
+    // Grillos: tono puro en ráfagas cortas que a su vez aparecen y se van despacio.
+    const cr = C.createOscillator(), cg = C.createGain(), cl = C.createOscillator(), clg = C.createGain(), cricG = C.createGain(), cs = C.createGain();
     cr.frequency.value = 4300;
-    cl.type = "square";
-    cl.frequency.value = 13;
+    cl.type = "triangle";
+    cl.frequency.value = 11;
     clg.gain.value = 0.5;
-    cg.gain.value = 0;
+    cg.gain.value = 0.5;
     cl.connect(clg);
     clg.connect(cg.gain);
     cr.connect(cg);
+    cs.gain.value = 0.55;
+    lfoTo(0.4, 0.45, cs.gain);
+    cg.connect(cs);
     cricG.gain.value = 0;
-    cg.connect(cricG);
+    cs.connect(cricG);
     cricG.connect(master);
     cr.start();
     cl.start();
-    // insectos de día: ruido agudo con trémolo rápido (cigarras); retumbar lejano: ruido muy grave y lento
-    const ins = src(5200, "bandpass", 3), insG = C.createGain(), il = C.createOscillator(), ilg = C.createGain();
+    // Insectos de día: tono suave que respira (cigarras), sin ruido agudo.
+    const ins = C.createOscillator(), ins2 = C.createOscillator(), insG = C.createGain(), insS = C.createGain();
+    ins.frequency.value = 3600 + Math.random() * 600;
+    ins2.frequency.value = ins.frequency.value * 1.5;
+    const i2g = C.createGain();
+    i2g.gain.value = 0.3;
+    insS.gain.value = 0.5;
+    lfoTo(0.17, 0.4, insS.gain);
+    lfoTo(26 + Math.random() * 6, 0.1, insS.gain);
+    ins.connect(insS);
+    ins2.connect(i2g);
+    i2g.connect(insS);
     insG.gain.value = 0;
-    ilg.gain.value = 0.5;
-    il.frequency.value = 38 + Math.random() * 10;
-    il.connect(ilg);
-    ilg.connect(insG.gain);
-    il.start();
-    ins.connect(insG);
+    insS.connect(insG);
     insG.connect(master);
-    const rum = src(60, "lowpass", 0.7), rumG = C.createGain(), rl = C.createOscillator(), rlg = C.createGain();
+    ins.start();
+    ins2.start();
+    // Retumbar lejano: ruido rosa muy grave y lento
+    const rum = src(90, "lowpass", 0.5), rumG = C.createGain(), rumS = C.createGain();
     rumG.gain.value = 0;
-    rl.frequency.value = 0.05;
-    rlg.gain.value = 0.3;
-    rl.connect(rlg);
-    rlg.connect(rumG.gain);
-    rl.start();
-    rum.connect(rumG);
+    rumS.gain.value = 0.7;
+    lfoTo(0.05, 0.3, rumS.gain);
+    rum.connect(rumS);
+    rumS.connect(rumG);
     rumG.connect(master);
     const audio = { ctx: C, master, rainG, cricG, insG, rumG, prof: P, timer: null as number | null, ambT: null as number | null };
     S.audio = audio;
@@ -210,7 +248,7 @@ export async function setupAudio(ctx: GameContext): Promise<void> {
     const a = S.audio;
     if (!a) return;
     const m = ctx.env.mute ? 0 : 1, R = ctx.env.rain;
-    a.rainG.gain.value = 0.1 * R * m;
+    a.rainG.gain.value = 0.16 * R * m;
     a.cricG.gain.value = 0.012 * S.star * (1 - R) * m;
     // de día se oyen insectos; el retumbar lejano sube un poco de noche y con lluvia
     a.insG.gain.value = 0.02 * a.prof.insects * (1 - S.star) * (1 - R) * m;
