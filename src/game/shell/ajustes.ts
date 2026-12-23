@@ -28,6 +28,8 @@ export function medirRefresco(): Promise<number> {
       pantalla.hz = comunes.reduce((m, c) => (Math.abs(c - hz) < Math.abs(m - hz) ? c : m), 60);
       resolve(pantalla.hz);
     };
+    const forzado = parseInt(new URLSearchParams(location.search).get("hz") ?? "", 10);   // ?hz=90 simula esa pantalla (pruebas)
+    if (forzado >= 30) { pantalla.hz = forzado; resolve(forzado); return; }
     requestAnimationFrame(paso);
     setTimeout(() => resolve(pantalla.hz), 1200);   // pestaña oculta: requestAnimationFrame no corre; no bloquea la carga
   });
@@ -40,6 +42,27 @@ export function medirRefresco(): Promise<number> {
 export function cuadrosPorDibujo(fps: number): number {
   if (fps <= 0) return 1;
   return Math.max(1, Math.floor(pantalla.hz / fps + 0.12));
+}
+
+/**
+ * Ritmo de dibujo en pantallas de 90 Hz. Dibujar "a lo que se pueda" en 90 Hz da cuadros de 11 y 22 ms mezclados cuando el
+ * equipo sostiene entre 45 y 90 fps (se siente como tirones aunque el promedio sea 60). Si no sostiene 90, se fija en
+ * 1 de cada 2 cuadros de pantalla (45 fps parejos). Lo decide el gobernador de controls/perf.ts con cuadros reales.
+ */
+export const ritmo = {
+  /** vsync entre un dibujo y el siguiente (1 = cada cuadro de pantalla, 2 = uno sí y uno no) */
+  cad: 1,
+  /** instante (s del juego) antes del cual no se vuelve a probar cad 1 */
+  pruebaDesde: 0,
+  /** veces seguidas que probar cad 1 falló: alarga la espera para no provocar tirones cada rato */
+  fallos: 0
+};
+/** El ritmo adaptativo solo aplica donde el tope de 60 no divide al refresco: 90 Hz. */
+export const ritmoAplica = (): boolean => pantalla.hz >= 85 && pantalla.hz < 100;
+/** Cuadros de pantalla por dibujo, contando el ritmo adaptativo. */
+export function cuadrosEfectivos(fps: number): number {
+  const n = cuadrosPorDibujo(fps);
+  return ritmoAplica() ? Math.max(n, ritmo.cad) : n;
 }
 
 export const esCelular = (): boolean => /Android|iPhone|iPad|Mobi/i.test(navigator.userAgent);

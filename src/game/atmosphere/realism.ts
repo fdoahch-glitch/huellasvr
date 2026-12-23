@@ -132,6 +132,7 @@ export async function setupRealism(ctx: GameContext): Promise<void> {
       const m = mesh.material;
       if (!m || mesh.name === "stars" || mesh.name === "rain") continue;
       if ((m instanceof StandardMaterial && m.disableLighting) || (m.needAlphaBlending() && !m.needAlphaTesting())) continue;
+      if (/^(montanas|mountains)$/.test(mesh.name)) continue;   // lejos del mapa de sombras (±48 m): no la recibe
       if (!mesh.receiveShadows) mesh.receiveShadows = true;
       const src: Mesh = mesh instanceof InstancedMesh ? mesh.sourceMesh : mesh;
       const fixed = dyn || mesh instanceof InstancedMesh || src.hasThinInstances || GROUND_RE.test(mesh.name);

@@ -1,4 +1,5 @@
 import { LoadAssetContainerAsync, Mesh, MeshoptCompression, PBRMaterial, Texture, type AbstractMesh } from "@babylonjs/core";
+import { partirEnSectores } from "./sectores";
 import { configurarDetalle, registrarLod, reiniciarDetalle } from "../controls/detalle";
 import "@babylonjs/loaders/glTF";
 import type { GameContext } from "../context";
@@ -93,7 +94,12 @@ export async function setupBlenderWorld(ctx: GameContext): Promise<void> {
   for (const m of container.meshes as AbstractMesh[]) {
     if (!(m instanceof Mesh) || m.getTotalVertices() === 0) continue;
     const esTerreno = /terreno/i.test(m.name);
-    m.receiveShadows = true;
+    // Las montañas están a 140-320 m y la sombra solo cubre 48 m alrededor del jugador: no la reciben (ahorra las lecturas del mapa de sombras en cada píxel)
+    const esMontana = /montanas/i.test(m.name);
+    m.receiveShadows = !esMontana;
+    if (esMontana && new URLSearchParams(location.search).get("sectores") !== "0") {   // ?sectores=0 deja la malla entera (para comparar)
+      try { console.info("montañas en sectores", partirEnSectores(m, 16)); } catch (e) { console.warn("montañas: sectores", e); }
+    }
     if (gen && !esTerreno && !/montanas|cauce|barra/i.test(m.name)) gen.addShadowCaster(m);
     // Distancia de dibujo: lo pequeño desaparece a lo lejos (no se nota y ahorra miles de triángulos)
     m.computeWorldMatrix(true);
