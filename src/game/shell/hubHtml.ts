@@ -3,7 +3,7 @@ import type { GameContext } from "../context";
 import { allDinos } from "../config";
 import { INFO } from "../dinos/info";
 import { setupShowcase, type ShowcaseHandle } from "../dinos";
-import { actualizarApp, esApp } from "./update";
+import { actualizarApp, compilacionInstalada, esApp } from "./update";
 import { getState } from "../controls/state";
 import { setupHubVr } from "./hubVr";
 
@@ -115,6 +115,7 @@ export async function setupHubHtml(
   const status = ui.querySelector<HTMLElement>("#hStatus")!;
   if (esApp()) {
     bUp.hidden = false;
+    status.hidden = false; status.textContent = "Compilación instalada: " + compilacionInstalada();
     bUp.addEventListener("click", () => void actualizarApp((t) => { status.hidden = false; status.textContent = t; }));
     if (new URLSearchParams(location.search).get("autoupdate") === "1") bUp.click();
   }
