@@ -1,7 +1,6 @@
 import { Color3, EquiRectangularCubeTexture, PBRMaterial, type AssetContainer, type BaseTexture } from "@babylonjs/core";
 import type { GameContext } from "../context";
 import { tinteLuz } from "../atmosphere/paletas";
-import { aligerarPbr } from "../world/pbrLite";
 import { esMovil } from "../world/blenderWorld";
 
 /* ---------- Piel de dinosaurio ----------
@@ -81,7 +80,9 @@ export function skinContainer(ctx: GameContext, container: AssetContainer, src: 
         l.push({ m, base: m.albedoColor.clone() });
       }
       for (const t of m.getActiveTextures()) t.anisotropicFilteringLevel = A;
-      if (esMovil()) { m.maxSimultaneousLights = 2; aligerarPbr(m, true); }   // mismo shader liviano que el resto del mundo (los dinosaurios llenan buena parte de la pantalla)
+      // Celular: dos luces máximo. El PBR liviano (aligerarPbr) NO se aplica a las pieles: con metal 1 / rugosidad 1 y luz de entorno, quitar la conservación de energía
+      // y la oclusión de radiancia las dejaba blancas y deslavadas (Stegouros en la compilación 107).
+      if (esMovil()) m.maxSimultaneousLights = 2;
       const env = entornoDinos(ctx);
       if (env) { m.reflectionTexture = env; m.environmentIntensity = 0.45; }
     }

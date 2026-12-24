@@ -9,15 +9,15 @@ import { MeshoptSimplifier } from "meshoptimizer/simplifier";
  * generan al cargar dos versiones simplificadas de cada malla de vegetación (solo las ~32 mallas fuente: las copias del bosque son
  * instancias y heredan estos niveles) y el motor cambia de una a otra según la distancia a cada instancia.
  *
- *  - de 30 m en adelante: ~50 % de los triángulos (antes 55 m: en Stegouros ~66 araucarias quedaban todas a detalle completo, 300 mil triángulos)
- *  - de 70 m en adelante: ~22 % de los triángulos (antes 120 m)
+ *  - de 42 m en adelante: ~60 % de los triángulos (PR 46 lo bajó a 30 m / 50 % y los árboles medianos se veían facetados y pixelados)
+ *  - de 90 m en adelante: ~30 % de los triángulos (PR 46: 70 m / 22 %)
  *
  * El simplificador (meshoptimizer, MIT) respeta las costuras de UV y las normales, y el error máximo tolerado es ~1,5 % del tamaño de
  * la malla (≈ 20 cm en un árbol de 15 m), invisible a esas distancias.
  */
 const NIVELES: { distancia: number; fraccion: number; error: number }[] = [
-  { distancia: 30, fraccion: 0.5, error: 0.012 },
-  { distancia: 70, fraccion: 0.22, error: 0.03 }
+  { distancia: 42, fraccion: 0.6, error: 0.008 },
+  { distancia: 90, fraccion: 0.3, error: 0.02 }
 ];
 
 /** Mallas de vegetación con suficientes triángulos para que valga la pena simplificarlas. */
