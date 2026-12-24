@@ -144,7 +144,7 @@ export async function setupRealism(ctx: GameContext): Promise<void> {
     }
   };
 
-  let n = 0, acc = 0, rt = 0;
+  let n = 0, acc = 0;
   ctx.onFrame((dt) => {
     acc += dt;
     if (acc < 0.15) return;
@@ -158,9 +158,10 @@ export async function setupRealism(ctx: GameContext): Promise<void> {
     }
     // sombra guardada: se redibuja solo si caminaste > 15 m (cada redibujo es un tirón: menos veces = menos tirones; el mapa cubre 48 m a cada lado), aparecieron objetos nuevos o durante la carga
     const mv = Math.hypot(v.x - last.x, v.z - last.z);
-    rt += 0.15;
-    if (mv > 15 || dirty || (n < 90 && rt >= 0.6)) {
-      rt = 0;
+    // Durante la carga el mapa se redibujaba cada 0,6 s (hasta 13 s): cada redibujo es un tirón de 30-90 ms en Mali y caía justo en la
+    // medición inicial. Ahora solo se redibuja al aparecer casters nuevos (dirty), al caminar > 15 m y dos veces de repaso (a ~2 s y ~6 s).
+    const repaso = n === 14 || n === 40;
+    if (mv > 15 || dirty || repaso) {
       dirty = false;
       last.set(v.x, 0, v.z);
       sun.position.set(Math.round(v.x) + off.x, off.y, Math.round(v.z) + off.z);
