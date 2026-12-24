@@ -2,6 +2,7 @@ import { Color3, DynamicTexture, Mesh, MeshBuilder, StandardMaterial, TransformN
 import type { GameContext, Hotspot, TimeOfDay } from "../context";
 import { setTimeOfDay, toggleRain } from "../atmosphere";
 import { eyePos, forward3, getState } from "./state";
+import { iniciarPruebaVisor, pruebaVisor } from "../shell/visorPerf";
 
 /** Mirar hacia abajo muestra «Volver al inicio», la hora del día (amanecer, día, atardecer, noche) y lluvia sí/no.
  *  Pantalla normal: panel HTML abajo. Modo visor (pantalla partida): panel 3D a los pies, activado con mirada fija. */
@@ -9,7 +10,7 @@ import { eyePos, forward3, getState } from "./state";
 const SHOW_Y = -0.72;   // componente vertical de la mirada (≈ 46° bajo el horizonte)
 const HIDE_Y = -0.5;
 
-interface BtnDef { id: string; label: string; w: number; row: number; col: number; cols: number; secs: number; run: () => void; active?: () => boolean }
+interface BtnDef { id: string; label: string; w: number; row: number; col: number; cols: number; secs: number; run: () => void; active?: () => boolean; vrOnly?: boolean }
 
 export async function setupLookDown(ctx: GameContext): Promise<void> {
   if (ctx.world.hub) return;
@@ -21,9 +22,12 @@ export async function setupLookDown(ctx: GameContext): Promise<void> {
     ...tods.map(([m, label], i): BtnDef => ({
       id: m, label, w: 1, row: 1, col: i, cols: 4, secs: 1.6, run: () => setTimeOfDay(ctx, m), active: () => ctx.env.mode === m
     })),
-    { id: "rain", label: "", w: 1, row: 2, col: 0, cols: 1, secs: 1.6, run: () => { toggleRain(ctx); }, active: () => ctx.env.rainOn }
+    { id: "rain", label: "", w: 1, row: 2, col: 0, cols: 1, secs: 1.6, run: () => { toggleRain(ctx); }, active: () => ctx.env.rainOn },
+    // solo en el visor (en pantalla normal ya están el botón del visor y el de rendimiento del HUD)
+    { id: "normal", label: "↩ Volver a normal", w: 1, row: 3, col: 0, cols: 2, secs: 2.2, run: () => st.exit(), vrOnly: true },
+    { id: "perf", label: "📊 Probar rendimiento", w: 1, row: 3, col: 1, cols: 2, secs: 2.2, run: () => { void iniciarPruebaVisor(ctx); }, active: () => pruebaVisor.activa(), vrOnly: true }
   ];
-  const labelOf = (d: BtnDef): string => (d.id === "rain" ? (ctx.env.rainOn ? "🌧 Con lluvia" : "☁ Sin lluvia") : d.label);
+  const labelOf = (d: BtnDef): string => (d.id === "perf" ? (pruebaVisor.etiqueta() || d.label) : d.id === "rain" ? (ctx.env.rainOn ? "🌧 Con lluvia" : "☁ Sin lluvia") : d.label);
 
   /* ---------- Panel HTML (pantalla normal) ---------- */
   const el = document.createElement("div");
@@ -34,6 +38,7 @@ export async function setupLookDown(ctx: GameContext): Promise<void> {
   const rows: HTMLElement[] = [0, 1, 2].map((r) => { const d = document.createElement("div"); d.className = "ldrow r" + r; el.appendChild(d); return d; });
   const domBtns = new Map<BtnDef, HTMLButtonElement>();
   for (const d of defs) {
+    if (d.vrOnly) continue;
     const b = document.createElement("button");
     b.type = "button";
     b.dataset.id = d.id;
@@ -71,11 +76,11 @@ export async function setupLookDown(ctx: GameContext): Promise<void> {
   };
   const hotspots: Hotspot[] = [];
   for (const d of defs) {
-    const wUnits = d.cols === 1 ? 4 : 1;
+    const wUnits = d.cols === 1 ? 4 : d.cols === 2 ? 2 : 1;
     const width = PW * wUnits + GAP * (wUnits - 1);
     const mesh = MeshBuilder.CreatePlane("ld-" + d.id, { width, height: PH }, ctx.scene);
     mesh.parent = root;
-    const x = d.cols === 1 ? 0 : (d.col - (d.cols - 1) / 2) * (PW + GAP);
+    const x = d.cols === 1 ? 0 : (d.col - (d.cols - 1) / 2) * (width + GAP);
     mesh.position.set(x, (1 - d.row) * (PH + GAP), 0);
     mesh.renderingGroupId = 1;
     const tex = new DynamicTexture("ld-tex-" + d.id, { width: 256 * wUnits, height: 128 }, ctx.scene, true);
@@ -133,11 +138,13 @@ export async function setupLookDown(ctx: GameContext): Promise<void> {
     root.setEnabled(shown && stereo);
     setHot(shown && stereo);
   });
+  const quitarPrueba = pruebaVisor.suscribir(() => { for (const b of btns3) paint3(b); });
   const onTod = (): void => { paintDom(); for (const b of btns3) paint3(b); };
   ctx.events.addEventListener("tod", onTod);
 
   ctx.onDispose(() => {
     ctx.events.removeEventListener("tod", onTod);
+    quitarPrueba();
     setHot(false);
     el.remove();
     for (const b of btns3) { b.mesh.material?.dispose(); b.tex.dispose(); b.mesh.dispose(); }
