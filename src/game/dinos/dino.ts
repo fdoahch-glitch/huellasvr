@@ -63,8 +63,8 @@ let ultimaVibra = 0;
 // Distancias (m) a las que un dinosaurio cambia al modelo liviano y vuelve al completo. En celular el modelo completo
 // (decenas de miles de triángulos por dinosaurio) solo se usa de cerca, porque la GPU Mali es el límite.
 const MOVIL = /Android|iPhone|iPad|Mobi/i.test(navigator.userAgent);
-const LOD_BAJA = MOVIL ? 30 : 48;
-const LOD_VUELVE = MOVIL ? 22 : 34;
+const LOD_BAJA = MOVIL ? 20 : 48;   // + media longitud del dino (pad): Stegouros ~21 m, Atacamatitán ~29 m
+const LOD_VUELVE = MOVIL ? 15 : 34;
 
 // curvas de apoyo del Gonkoken por archivo, en escala unitaria
 const footCache = new Map<string, Record<string, number[]>>();

@@ -6,6 +6,7 @@ import { perfState } from "../shell/perfReport";
 import { fpsMaximo, pantalla } from "../shell/ajustes";
 import { nitidezLite } from "./nitidez";
 import { detalle, fijarDetalle } from "./detalle";
+import { anisoLimitado, limitarAniso } from "./aniso";
 
 /** perf: resolución con tope y, en calidad media/baja, quita dinosaurios de a poco si va lento. */
 export async function setupPerf(ctx: GameContext): Promise<void> {
@@ -32,10 +33,11 @@ export async function setupPerf(ctx: GameContext): Promise<void> {
   // Último recurso en calidad alta: quita el multimuestreo (MSAA) del filtro final.
   const S = atmosState(ctx);
   const gob = perfState.gobierno;
-  gob.cap = adapt.cap; gob.detalle = detalle.factor;
+  gob.cap = adapt.cap; gob.detalle = detalle.factor; gob.aniso = 8;
   const objetivo = (): number => fpsMaximo();   // siempre 60 (o 30 si se eligió): ver FPS_LIMITE
   let ventana = 0, nCuadros = 0, tardios = 0, picos = 0, tEspera = 0;
   let buenas = 0, ultimaBajada = -99, fpsAntes = 0, inutiles = 0, bloqueoHasta = 0, subidaDesde = -99, capAntesSubida = adapt.cap, detSubida = -99;
+  let anisoDesde = -99;
   let tPrev = performance.now();
   ctx.onFrame((dt0, t) => {
     const ahora = performance.now(), dt = (ahora - tPrev) / 1000;   // tiempo real entre cuadros (el dt del motor se corta en 0,1 s)
@@ -62,6 +64,9 @@ export async function setupPerf(ctx: GameContext): Promise<void> {
         if (t - detSubida < 12) detalle.techo = detalle.idx - 1;       // ese escalón recién subido no se sostuvo: no se vuelve a intentar
         fijarDetalle(detalle.idx - 1); gob.detalle = detalle.factor; ultimaBajada = t; fpsAntes = fps; return;
       }
+      if (!anisoLimitado() && ctx.quality.name === "alta") {            // luego el filtro anisotrópico (8x → 2x): casi no se nota y alivia el ancho de banda de texturas
+        limitarAniso(2); gob.aniso = 2; ultimaBajada = t; fpsAntes = fps; anisoDesde = t; return;
+      }
       if (ultimaBajada > 0 && fps < fpsAntes * 1.05) inutiles++; else inutiles = 0;
       fpsAntes = fps;
       if (inutiles >= 2) { gob.limite = "cpu"; return; }               // bajar píxeles ya no mejora: el cuello es CPU
@@ -74,6 +79,9 @@ export async function setupPerf(ctx: GameContext): Promise<void> {
       } else gob.limite = gob.limite ?? "gpu";
     } else if (fps >= obj * 0.97 && frac < 0.04) {
       inutiles = 0;
+      if (anisoLimitado() && buenas >= 12 && t - anisoDesde > 20) {   // holgura sostenida: se devuelve el aniso 8x (si vuelve a fallar, no se reintenta)
+        limitarAniso(16); gob.aniso = 8; anisoDesde = t + 1e6; buenas = 0; return;
+      }
       if (++buenas >= 4) {   // 4 s limpios seguidos antes de subir
         if (adapt.cap < adapt.max && t > bloqueoHasta) {   // primero píxeles (solo 12 %)
           capAntesSubida = adapt.cap; subidaDesde = t; buenas = 0;
@@ -103,7 +111,7 @@ export async function setupPerf(ctx: GameContext): Promise<void> {
     }
     intervalos.length = 0;
     if (box) box.style.whiteSpace = "pre";
-    if (box) box.textContent = jitter + `${ctx.engine.name} · ${fps.toFixed(0)} fps · ${ctx.dinos.length} dinos · ${ctx.scene.getActiveMeshes().length} mallas · escala ${ctx.engine.getHardwareScalingLevel().toFixed(2)} · detalle ×${detalle.factor}`;
+    if (box) box.textContent = jitter + `${ctx.engine.name} · ${fps.toFixed(0)} fps · ${ctx.dinos.length} dinos · ${ctx.scene.getActiveMeshes().length} mallas · escala ${ctx.engine.getHardwareScalingLevel().toFixed(2)} · detalle ×${detalle.factor} · aniso ${anisoLimitado() ? 2 : 8}x`;
     if (ctx.quality.name === "alta") return;   // en calidad alta nunca se quitan dinosaurios ni resolución
     if (fps < 24) {
       if (ctx.dinos.length > minKeep) {
