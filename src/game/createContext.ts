@@ -47,7 +47,7 @@ export function createContext(canvas: HTMLCanvasElement, worldKey: string, engin
   const rig = new TransformNode("rig", scene);
   const camera = new UniversalCamera("cam", new Vector3(0, EYE_HEIGHT, 0), scene);
   camera.parent = rig;
-  camera.minZ = 0.1;
+  camera.minZ = 0.2;   // más allá del hocico de un dinosaurio que olfatea; el casco de colisión mantiene la cámara fuera del cuerpo
   camera.maxZ = 250;
   camera.fov = (80 * Math.PI) / 180;
   camera.inputs.clear();

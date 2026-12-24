@@ -523,6 +523,27 @@ export class Dino implements DinoAgent {
   /** Si forma parte de la manada que deambula (los ejemplares de ficha no se mueven). */
   get roams(): boolean { return !!this.def.herd && this.ready; }
 
+  /**
+   * Casco de seguridad de la cámara: si el ojo (x, y, z) queda dentro del cuerpo ensanchado `m` metros, devuelve el empuje
+   * horizontal [dx, dz] que lo saca por el borde más cercano; null si está fuera. Así la cabeza o el cuello jamás
+   * atraviesan la pantalla y no se ve el interior del modelo. El cuerpo se aproxima por una elipse orientada según su rumbo.
+   */
+  pushOut(x: number, y: number, z: number, m: number): [number, number] | null {
+    if (!this.ready || !this.full) return null;
+    const o = this.root.position;
+    if (y > o.y + this.height + 0.35) return null;   // ojo por encima del lomo: nada que atravesar
+    const fx = Math.sin(this.heading), fz = Math.cos(this.heading);
+    const dx = x - o.x, dz = z - o.z;
+    const u = dx * fx + dz * fz, v = dx * fz - dz * fx;
+    const A = Math.max(this.sizeX, this.sizeZ) * 0.54 + m, B = Math.min(this.sizeX, this.sizeZ) * 0.54 + m;
+    const k = (u / A) * (u / A) + (v / B) * (v / B);
+    if (k >= 1) return null;
+    let u2: number, v2: number;
+    if (k < 1e-6) { u2 = A; v2 = 0; }
+    else { const s = 1 / Math.sqrt(k); u2 = u * s; v2 = v * s; }
+    return [(u2 - u) * fx + (v2 - v) * fz, (u2 - u) * fz - (v2 - v) * fx];
+  }
+
   /** Desplazamiento suave para separarlo de otro dinosaurio (no entra en agua/terreno inválido). */
   nudge(dx: number, dz: number): void {
     const o = this.root.position, ter = this.sys.ctx.terrain;

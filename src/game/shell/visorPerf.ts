@@ -27,11 +27,11 @@ export async function iniciarPruebaVisor(ctx: GameContext): Promise<void> {
     const inf = await correrPrueba(ctx, (t) => fijar(t.replace(/^Prueba (\d+)\/(\d+):.*$/, "Midiendo $1/$2…")));
     fijar("Guardando informe…");
     const r = await entregar(inf);
-    fijar(r.startsWith("Compartido") ? "Informe listo" : "Informe guardado");
+    fijar(r.startsWith("Guardado") ? "Informe guardado en Descargas" : r.startsWith("Compartido") ? "Informe compartido" : "Informe sin guardar: usa el panel (Copiar)");
   } catch (e) {
     fijar("Error: " + String((e as Error)?.message ?? e).slice(0, 40));
   } finally {
     corriendo = false;
-    window.setTimeout(() => { if (!corriendo) fijar(""); }, 6000);
+    window.setTimeout(() => { if (!corriendo) fijar(""); }, 10000);
   }
 }
