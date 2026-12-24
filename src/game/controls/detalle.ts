@@ -31,7 +31,7 @@ export function configurarDetalle(q: QualityName): void {
 
 /** Guarda las distancias de dibujo de una malla para poder escalarlas después. */
 export function registrarLod(m: Mesh): void {
-  for (const lv of m.getLODLevels()) niveles.push({ lv, base: lv.distanceOrScreenCoverage });
+  for (const lv of m.getLODLevels()) if (!lv.mesh) niveles.push({ lv, base: lv.distanceOrScreenCoverage });   // solo las distancias de recorte; los niveles simplificados (arbolesLod.ts) quedan fijos
   if (idx > 0) aplicar();
 }
 

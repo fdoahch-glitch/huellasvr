@@ -19,7 +19,7 @@ const MOVIL = /Android|iPhone|iPad|Mobi/i.test(navigator.userAgent);
  * y el gobernador de perf.ts sube o baja según los cuadros reales.
  */
 export const adapt = {
-  cap: MOVIL ? 1_000_000 : 1920 * 1080,
+  cap: MOVIL ? 880_000 : 1920 * 1080,   // 0,88 MP: donde se asentó el gobernador en un Mali-G68 (arrancar más alto cuesta un reajuste de pantalla en los primeros segundos)
   max: MOVIL ? 1600 * 900 : 1920 * 1080,
   min: MOVIL ? 560_000 : 1280 * 720
 };

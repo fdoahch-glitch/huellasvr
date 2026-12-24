@@ -142,7 +142,7 @@ export async function correrPrueba(ctx: GameContext, progreso: (t: string) => vo
   ];
   void sg;
   progreso("Midiendo base (estático)…");
-  await esperar(1500);
+  await esperar(6000);   // deja asentar las sombras y la carga de texturas: la base ya no incluye esos tirones de arranque
   const base = await medir(ctx, 5000);
   fases.push({ nombre: "BASE", ...base });
   for (const [i, p] of pruebas.entries()) {

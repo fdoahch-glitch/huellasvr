@@ -5,6 +5,7 @@ import "@babylonjs/loaders/glTF";
 import type { GameContext } from "../context";
 import { prepararKtx2 } from "./ktx2";
 import { arteActivo, hornearTerreno, variarFlora } from "./arte";
+import { crearLodArboles } from "./arbolesLod";
 
 /** Prefijo del GLB generado por scripts/blender/world1_escena.py para cada mundo. */
 const ARCHIVO: Record<string, string> = { atacamatitan: "tolar" };
@@ -21,6 +22,22 @@ const REEMPLAZADAS = /^(terrain|mountains|ribbon|disc|shrub_|noth_|lod_real_|rea
 export const esMovil = (): boolean => /Android|iPhone|iPad|Mobi/i.test(navigator.userAgent) || matchMedia("(pointer: coarse)").matches;
 /** En celular la calidad alta usa la geometría de "media" (un tercio de los triángulos, texturas de 2048): libera GPU sin cambiar las formas. */
 const glbCalidad = (q: string): string => (q === "alta" && esMovil() ? "media" : q);
+
+/**
+ * Celular (Mali): el PBR de Babylon trae términos pensados para entornos (oclusión de radiancia/horizonte, conservación de energía,
+ * visibilidad Smith correlacionada, caída de luz física) que aquí no se ven: no hay luz de entorno salvo en el agua. Se quitan; con solo
+ * luces directas el aspecto es el mismo y el shader de cada píxel es más corto.
+ */
+function aligerarPbr(mat: PBRMaterial): void {
+  mat.useRadianceOcclusion = false;
+  mat.useHorizonOcclusion = false;
+  mat.useRadianceOverAlpha = false;
+  mat.useSpecularOverAlpha = false;
+  mat.usePhysicalLightFalloff = false;
+  mat.brdf.useEnergyConservation = false;
+  mat.brdf.useSmithVisibilityHeightCorrelated = false;
+  mat.brdf.useSphericalHarmonics = false;
+}
 
 export async function setupBlenderWorld(ctx: GameContext): Promise<void> {
   // Los GLB de los mundos vienen comprimidos con meshopt (Actions los comprime al generarlos): el decodificador se sirve
@@ -65,7 +82,10 @@ export async function setupBlenderWorld(ctx: GameContext): Promise<void> {
       mat.roughness = 0.92;
       mat.metallic = 0;
     }
-    if (esMovil()) mat.maxSimultaneousLights = 2;
+    if (esMovil()) {
+      mat.maxSimultaneousLights = 2;
+      if (!/^agua/i.test(mat.name)) aligerarPbr(mat);
+    }
     if (mat.name === "terreno_tolar_export") {
       // Detalle fino repetido cada ~3 m sobre el color horneado (el horneado solo llega a ~7-15 cm/píxel): grano y relieve cerca de los pies.
       // Textura empaquetada para el detalle de Babylon (R = brillo relativo, G/A = normal), generada de ps_*_d y ps_*_n: misma memoria que antes.
@@ -77,7 +97,7 @@ export async function setupBlenderWorld(ctx: GameContext): Promise<void> {
       mat.detailMap.texture = d;
       mat.detailMap.isEnabled = true;
       mat.detailMap.diffuseBlendLevel = empaquetada ? 0.6 : 0.35;
-      mat.detailMap.bumpLevel = empaquetada ? 1.3 : 0;
+      mat.detailMap.bumpLevel = empaquetada && !esMovil() ? 1.3 : 0;   // celular: sin relieve del detalle (menos cálculo por píxel en el terreno, que ocupa media pantalla)
       mat.detailMap.roughnessBlendLevel = 0;
     }
   }
@@ -86,6 +106,12 @@ export async function setupBlenderWorld(ctx: GameContext): Promise<void> {
   const arte = arteActivo();
   if (arte) {
     try { console.info("arte flora", variarFlora(ctx, container)); } catch (e) { console.warn("arte: flora", e); }
+  }
+
+  // Celular: versiones simplificadas de los árboles para la distancia media y lejana (ver arbolesLod.ts). Antes del bucle de abajo,
+  // porque las mallas de nivel se crean clonando la fuente y no deben heredar las distancias de recorte.
+  if (esMovil() && ctx.quality.name !== "baja" && new URLSearchParams(location.search).get("lod") !== "0") {
+    try { console.info("lod árboles", await crearLodArboles(container.meshes)); } catch (e) { console.warn("lod árboles", e); }
   }
 
   const gen = ctx.shadow.generator;
