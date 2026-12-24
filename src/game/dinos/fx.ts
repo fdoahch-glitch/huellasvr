@@ -129,6 +129,11 @@ export function createFx(ctx: GameContext): Fx {
   const prints: { m: Mesh | null; t: number; life: number }[] = [];
   for (let i = 0; i < NPRINT; i++) prints.push({ m: null, t: 99, life: 25 });
   let di = 0, pi = 0;
+  // Una sola geometría de plano para las 70 huellas (clon = misma geometría): antes cada huella nueva creaba y subía su propio buffer en pleno juego.
+  const planoBase = MeshBuilder.CreatePlane("fx:printBase", { size: 1 }, scene);
+  planoBase.setEnabled(false);
+  planoBase.isPickable = false;
+  disposables.push(planoBase);
 
   fx.dust = (x, y, z, s) => {
     const p = dust[di++ % NDUST];
@@ -142,7 +147,8 @@ export function createFx(ctx: GameContext): Fx {
   fx.print = (x, y, z, ang, s) => {
     const p = prints[pi++ % NPRINT];
     if (!p.m) {
-      const m = MeshBuilder.CreatePlane("fx:print", { size: 1 }, scene);
+      const m = planoBase.clone("fx:print");
+      m.setEnabled(true);
       m.material = pmat;
       m.isPickable = false;
       m.rotation.x = -Math.PI / 2;

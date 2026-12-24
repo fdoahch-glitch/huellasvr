@@ -6,6 +6,7 @@ import type { GameContext } from "../context";
 import { prepararKtx2 } from "./ktx2";
 import { arteActivo, hornearTerreno, variarFlora } from "./arte";
 import { crearLodArboles } from "./arbolesLod";
+import { aligerarPbr } from "./pbrLite";
 
 /** Prefijo del GLB generado por scripts/blender/world1_escena.py para cada mundo. */
 const ARCHIVO: Record<string, string> = { atacamatitan: "tolar" };
@@ -22,22 +23,6 @@ const REEMPLAZADAS = /^(terrain|mountains|ribbon|disc|shrub_|noth_|lod_real_|rea
 export const esMovil = (): boolean => /Android|iPhone|iPad|Mobi/i.test(navigator.userAgent) || matchMedia("(pointer: coarse)").matches;
 /** En celular la calidad alta usa la geometría de "media" (un tercio de los triángulos, texturas de 2048): libera GPU sin cambiar las formas. */
 const glbCalidad = (q: string): string => (q === "alta" && esMovil() ? "media" : q);
-
-/**
- * Celular (Mali): el PBR de Babylon trae términos pensados para entornos (oclusión de radiancia/horizonte, conservación de energía,
- * visibilidad Smith correlacionada, caída de luz física) que aquí no se ven: no hay luz de entorno salvo en el agua. Se quitan; con solo
- * luces directas el aspecto es el mismo y el shader de cada píxel es más corto.
- */
-function aligerarPbr(mat: PBRMaterial): void {
-  mat.useRadianceOcclusion = false;
-  mat.useHorizonOcclusion = false;
-  mat.useRadianceOverAlpha = false;
-  mat.useSpecularOverAlpha = false;
-  mat.usePhysicalLightFalloff = false;
-  mat.brdf.useEnergyConservation = false;
-  mat.brdf.useSmithVisibilityHeightCorrelated = false;
-  mat.brdf.useSphericalHarmonics = false;
-}
 
 export async function setupBlenderWorld(ctx: GameContext): Promise<void> {
   // Los GLB de los mundos vienen comprimidos con meshopt (Actions los comprime al generarlos): el decodificador se sirve
@@ -81,6 +66,12 @@ export async function setupBlenderWorld(ctx: GameContext): Promise<void> {
       rocaBump.level = 0.9;
       mat.roughness = 0.92;
       mat.metallic = 0;
+    }
+    // Cara trasera: corteza y rocas son superficies cerradas (el terreno NO: su orientación en el GLB está invertida y desaparecería); el GLB las trae «doble cara»
+    // y el GPU rasterizaba (y a veces sombreaba) el doble de triángulos. Hojas, agua y montañas (anillo visto por dentro) quedan como están.
+    if (/^(corteza|roca)/i.test(mat.name) && new URLSearchParams(location.search).get("cull") !== "0") {
+      mat.backFaceCulling = true;
+      mat.twoSidedLighting = false;
     }
     if (esMovil()) {
       mat.maxSimultaneousLights = 2;

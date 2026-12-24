@@ -1,0 +1,31 @@
+// Diagnóstico de fondo con UA de celular (Vivo): objetos, materiales, geometrías, efectos, tareas largas, draw calls y consola al caminar. Uso: node scripts/perfil/diagnostico.mjs [mundo] [calidad] (con `vite preview --port 4175`)
+import { chromium } from "playwright";
+const mundo = process.argv[2] || "stegouros", q = process.argv[3] || "alta";
+const b = await chromium.launch({ executablePath: "/opt/pw-browsers/chromium", args: ["--enable-webgl","--ignore-gpu-blocklist","--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader"] });
+const p = await b.newPage({ viewport: { width: 640, height: 360 }, userAgent: "Mozilla/5.0 (Linux; Android 13; V2202) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36" });
+const msgs = [];
+p.on("console", m => { if (["warning","error"].includes(m.type())) msgs.push(m.type()+": "+m.text().slice(0,200)); });
+p.on("pageerror", e => msgs.push("PAGEERROR "+e.message));
+p.on("response", r => { if (r.status() >= 400) msgs.push("HTTP "+r.status()+" "+r.url()); });
+p.on("requestfailed", r => msgs.push("REQFAIL "+r.url()));
+await p.addInitScript(() => { window.__long = []; try { new PerformanceObserver(l => l.getEntries().forEach(e => window.__long.push(Math.round(e.duration)))).observe({ entryTypes: ["longtask"] }); } catch {} });
+await p.goto(`http://127.0.0.1:4175/?mundo=${mundo}&q=${q}&debug=1`);
+await p.waitForFunction(() => document.querySelector("#loadtext")?.textContent === "¡Listo!", null, { timeout: 300000 });
+await p.locator("#btnExplore").click();
+const snap = () => p.evaluate(() => { const c = window.huellasVR.ctx, s = c.scene, e = c.engine;
+  return { frame: s.getFrameId(), meshes: s.meshes.length, active: s.getActiveMeshes().length, mats: s.materials.length, tex: s.textures.length, geo: s.geometries.length, skel: s.skeletons.length, effects: Object.keys(e._compiledEffects||{}).length, rtt: s.customRenderTargets.length, ppl: s.postProcesses.length, heapMB: performance.memory ? Math.round(performance.memory.usedJSHeapSize/1048576) : null, long: window.__long.length, longMs: window.__long.slice(-8) }; });
+await p.waitForTimeout(6000);
+const a = await snap();
+// camina un poco
+await p.evaluate(() => { const c = window.huellasVR.ctx; c.rig.position.x += 25; c.rig.position.z += 25; });
+await p.waitForTimeout(8000);
+const bb = await snap();
+await p.evaluate(() => { const c = window.huellasVR.ctx; c.rig.position.x -= 60; });
+await p.waitForTimeout(8000);
+const cc = await snap();
+console.log(JSON.stringify({a, bb, cc}, null, 1));
+const dc = await p.evaluate(async () => { const c = window.huellasVR.ctx, e = c.engine, gl = e._gl; const orig = [ "drawElements","drawArrays","drawElementsInstanced","drawArraysInstanced" ]; let n = {}; const gl2 = gl; orig.forEach(k => { const f = gl2[k].bind(gl2); n[k]=0; gl2[k] = (...a) => { n[k]++; return f(...a); }; });
+  const t0 = performance.now(); let frames=0; const f0=c.scene.getFrameId(); await new Promise(r=>setTimeout(r,3000)); const df=c.scene.getFrameId()-f0; return { n, frames: df };});
+console.log("draw calls en 3 s:", JSON.stringify(dc), "→ por cuadro ≈", Object.values(dc.n).reduce((x,y)=>x+y,0)/Math.max(1,dc.frames));
+console.log([...new Set(msgs)].slice(0,40).join("\n"));
+await b.close();

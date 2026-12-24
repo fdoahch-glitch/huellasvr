@@ -1,6 +1,8 @@
 import { Color3, EquiRectangularCubeTexture, PBRMaterial, type AssetContainer, type BaseTexture } from "@babylonjs/core";
 import type { GameContext } from "../context";
 import { tinteLuz } from "../atmosphere/paletas";
+import { aligerarPbr } from "../world/pbrLite";
+import { esMovil } from "../world/blenderWorld";
 
 /* ---------- Piel de dinosaurio ----------
    La piel (escamas, arrugas y color según el hábitat de cada especie) ya viene horneada dentro de cada GLB:
@@ -67,7 +69,7 @@ export function skinContainer(ctx: GameContext, container: AssetContainer, src: 
   try {
     const q = ctx.quality.name;
     const max = ctx.engine.getCaps().maxAnisotropy || 4;
-    const A = Math.max(1, Math.min(max, q === "baja" ? 4 : q === "media" ? 8 : 16));
+    const A = Math.max(1, Math.min(max, q === "baja" ? 4 : q === "media" ? 8 : esMovil() ? 8 : 16));   // celular: 8x (16x no se distingue y gasta ancho de banda en el Mali)
     const cf = contrasteDe(ctx, src);
     for (const m of container.materials) {
       if (!(m instanceof PBRMaterial)) continue;
@@ -79,6 +81,7 @@ export function skinContainer(ctx: GameContext, container: AssetContainer, src: 
         l.push({ m, base: m.albedoColor.clone() });
       }
       for (const t of m.getActiveTextures()) t.anisotropicFilteringLevel = A;
+      if (esMovil()) { m.maxSimultaneousLights = 2; aligerarPbr(m, true); }   // mismo shader liviano que el resto del mundo (los dinosaurios llenan buena parte de la pantalla)
       const env = entornoDinos(ctx);
       if (env) { m.reflectionTexture = env; m.environmentIntensity = 0.45; }
     }
