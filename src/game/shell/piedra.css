@@ -1,0 +1,104 @@
+/* =====================================================================
+   Estilo prehistórico de toda la interfaz: piedra tallada, hueso fósil y pigmento de ocre.
+   Va DESPUÉS de ui.css, hub.css y game.css y solo cambia la apariencia (colores, bordes, texturas):
+   no mueve nada de la cuadrícula ni de los tamaños táctiles, así que sirve igual en celular
+   vertical/horizontal, PC y visor. Cero imágenes externas: el grano de la roca es un SVG propio
+   diminuto (se dibuja una vez y se repite), sin costo de GPU en el mundo 3D.
+   ===================================================================== */
+:root{
+ --roca:#4f4942;--roca2:#625a50;--roca3:#3a352f;--roca-osc:#26221d;--filo:#1b1712;
+ --hueso:#efe4c8;--hueso2:#d9cba6;--ocre:#d39a38;--ocre2:#a9701f;--rojo-ocre:#e0763f;
+ --grano:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .55 -.18'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+ --vetas:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='v' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.012 .045' numOctaves='3' seed='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 .95 0 0 0 0 .85 0 0 0 .9 -.38'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23v)' opacity='.35'/%3E%3C/svg%3E");
+ /* roca: grano + vetas claras + degradado */
+ --losa:var(--grano),var(--vetas),radial-gradient(120% 90% at 30% 0%,#7a7164 0%,transparent 60%),linear-gradient(160deg,#625a50,#463f38 70%,#3c3631);
+ --losa-osc:var(--grano),var(--vetas),linear-gradient(165deg,#4b453d,#2f2a25 75%,#26221d);
+ --tallado:0 -1px 0 #1b1712,0 1px 0 #ffffff26;
+ --relieve:inset 0 2px 0 #b3a78f66,inset 0 -3px 6px #0008,inset 0 0 0 1px #0004,0 3px 0 var(--filo),0 6px 10px #0009;
+ --forma:16px 26px 14px 24px/24px 14px 26px 16px;
+ --serif:Georgia,"Palatino Linotype","Times New Roman",serif;
+}
+
+/* ---- Botón de piedra: el mismo en toda la interfaz ---- */
+.pbtn,#loader button,#qualModal button,#sensorMsg button,#btnVisor2,#btnReal,#tools button,#lookDown button{
+ color:var(--hueso)!important;background:var(--losa)!important;background-blend-mode:normal;
+ border:2px solid var(--filo)!important;border-radius:var(--forma)!important;
+ box-shadow:var(--relieve)!important;text-shadow:var(--tallado)!important;letter-spacing:.05em;
+ transition:filter .15s,transform .1s,box-shadow .1s}
+.pbtn:hover,.pbtn:focus-visible,#loader button:hover,#loader button:focus-visible,#tools button:hover,#tools button:focus-visible,
+#qualModal button:hover,#sensorMsg button:hover,#btnVisor2:hover,#btnReal:hover,#lookDown button:hover{filter:brightness(1.18);border-color:var(--ocre)!important;outline:none}
+.pbtn:active,#loader button:active,#qualModal button:active,#sensorMsg button:active,#tools button:active,#hud button:active,#lookDown button:active{
+ transform:translateY(3px);box-shadow:inset 0 3px 8px #000a,0 0 0 var(--filo)!important}
+.pbtn span{color:var(--ocre)}
+/* activo / principal: pintura de ocre sobre la roca */
+.pbtn.on,#loader button.primary,#qualModal button.cur,#sensorMsg button:not(.sec),#btnReal.on,#lookDown button.on{
+ background:var(--grano),linear-gradient(160deg,#e3ae4a,#b9801f 75%)!important;color:#241406!important;text-shadow:0 1px 0 #f3d38e88!important;border-color:var(--filo)!important}
+#lookDown button[data-id=home]{color:var(--rojo-ocre)!important}
+#lookDown button[data-id=home].on{color:#241406!important}
+.pbtn.on span{color:#6b3a0e}
+
+/* herramientas redondas: guijarros con icono tallado */
+#tools button{border-radius:52% 48% 55% 45%/47% 54% 46% 53%!important;color:var(--hueso)!important}
+#tools button:nth-child(2n){border-radius:46% 54% 44% 56%/55% 45% 55% 45%!important}
+#tools button:nth-child(3n){border-radius:55% 45% 52% 48%/44% 56% 44% 56%!important}
+#tools svg{width:58%;height:58%;display:block;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 -1px 0 #0009) drop-shadow(0 1px 0 #ffffff2e)}
+#tools svg .rell{fill:currentColor;stroke:none}
+
+/* ---- Carga ---- */
+#loader{background:radial-gradient(90% 70% at 50% 35%,#4b3d2e 0%,transparent 70%),var(--grano),var(--vetas),linear-gradient(#2e2820,#201c17 80%,#17130f)}
+#loader .bar{height:12px;border-radius:8px;background:#14110e;border:2px solid #0b0907;box-shadow:inset 0 2px 4px #000c,0 1px 0 #ffffff1f}
+#barfill{border-radius:5px;background:var(--grano),linear-gradient(#e6b24d,#b27a20)}
+#loadtext{color:var(--hueso);text-shadow:0 2px 3px #000}
+
+/* ---- HUD del mundo: título en lápida ---- */
+#hud .title{color:var(--hueso)!important;background:var(--losa-osc)!important;border:2px solid var(--filo)!important;border-radius:var(--forma)!important;box-shadow:var(--relieve)!important;text-shadow:var(--tallado)}
+#hud .hint{color:var(--hueso)!important;text-shadow:0 2px 4px #000,0 0 8px #000!important}
+
+/* ---- Menú de inicio: fichas como lápidas con espécimen ---- */
+#hubUI{background:linear-gradient(180deg,#14100cd9 0%,#0000 28%,#0000 52%,#14100cf2 100%)}
+#hubUI .hsub{color:var(--hueso);text-shadow:0 2px 4px #000}
+.hcard{background:transparent!important;border:2px solid var(--filo)!important;border-radius:20px 28px 18px 30px/28px 18px 30px 20px!important;
+ box-shadow:inset 0 2px 0 #b3a78f55,inset 0 0 0 3px #00000040,0 5px 0 var(--filo),0 9px 14px #000a}
+.hcard:hover,.hcard:focus-visible,.hcard[data-pf]{border-color:var(--ocre)!important}
+.hcard:hover .win,.hcard:focus-visible .win,.hcard[data-pf] .win{--marco:#7a6e5d}
+/* la ventana queda transparente (se ve el dinosaurio 3D detrás); el marco de roca la rodea */
+.hcard .win{--marco:#5a5247;border-radius:0;box-shadow:inset 0 0 0 7px var(--marco),inset 0 0 0 9px #000a,inset 0 12px 14px -6px #000c;overflow:hidden;background-clip:padding-box;
+ background:linear-gradient(#efe4c81c 1px,#0000 1px) 0 0/100% 25%,linear-gradient(90deg,#efe4c81c 1px,#0000 1px) 0 0/25% 100%}
+.hcard .win::before,.hcard .win::after{border-color:var(--hueso2)}
+.hcard .num{color:var(--hueso);opacity:1;text-shadow:0 1px 3px #000,0 0 6px #000}
+.hcard .plate{color:var(--hueso);background:var(--losa-osc);border-top:0;position:relative;margin:0;border-radius:0;box-shadow:inset 0 3px 6px #000b}
+.hcard .plate b{color:var(--hueso);text-shadow:var(--tallado)}
+.hcard .plate i{color:var(--hueso2)}
+.hcard .plate em{color:#f0c27a}
+.hcard .plate u{color:var(--rojo-ocre);border-top:2px dotted #b3a78f77}
+@media (max-aspect-ratio:1/1){.hcard .plate{border-left:0}.hcard .win{box-shadow:inset 0 0 0 6px var(--marco),inset 0 0 0 8px #000a}}
+#hubUI .hstatus{color:var(--hueso)}
+
+/* ---- Ventanas ---- */
+#qualModal,#sensorMsg{background:#0009}
+#qualModal .qbox,#sensorMsg .box{color:var(--hueso)!important;background:var(--losa-osc)!important;border:3px solid var(--filo)!important;border-radius:22px 30px 20px 32px/30px 20px 32px 22px!important;
+ box-shadow:inset 0 2px 0 #b3a78f55,inset 0 0 0 4px #0003,0 8px 0 var(--filo),0 16px 40px #000c!important}
+#qualModal h3,#sensorMsg h2{color:var(--hueso);text-shadow:var(--tallado)}
+#sensorMsg p,#sensorMsg li{color:var(--hueso)}
+#sensorMsg button.sec{background:var(--losa)!important;color:var(--hueso)!important}
+#padToast{color:var(--hueso);background:var(--losa-osc);border:2px solid var(--filo);border-radius:16px 24px 14px 22px;box-shadow:var(--relieve);text-shadow:var(--tallado)}
+#rotate{background:var(--losa-osc);color:var(--hueso)}
+#fadeBlk{background:#14110e}
+
+/* ---- Panel «mirar hacia abajo» (visor) ---- */
+#lookDown{background:var(--losa-osc)!important;color:var(--hueso)!important;border:3px solid var(--filo)!important;border-radius:22px 30px 20px 32px/30px 20px 32px 22px!important;
+ box-shadow:inset 0 2px 0 #b3a78f55,inset 0 0 0 4px #0003,0 6px 0 var(--filo),0 12px 30px #000b!important;outline:0!important}
+
+/* ---- Informe de rendimiento (ventana de diagnóstico) ---- */
+#perfPanel,#perfPanel button{font-family:var(--serif)!important}
+#perfPanel>div .anQ,#perfPanel>div .anF{min-height:40px}
+#perfPanel>div{background:var(--losa-osc)!important;border:3px solid var(--filo)!important;border-radius:22px 30px 20px 32px/30px 20px 32px 22px!important;color:var(--hueso)!important}
+#perfPanel button{background:var(--losa)!important;color:var(--hueso)!important;border:2px solid var(--filo)!important;border-radius:14px 20px 12px 18px!important;min-height:44px;box-shadow:var(--relieve);text-shadow:var(--tallado)}
+#perfPanel #anGo,#perfPanel #pfGo,#perfPanel #pfSave,#perfPanel button.sel{background:var(--grano),linear-gradient(160deg,#e3ae4a,#b9801f 75%)!important;color:#241406!important;text-shadow:0 1px 0 #f3d38e88}
+
+@media (prefers-reduced-motion:reduce){.pbtn,#tools button{transition:none}}
+.hcard .win::before,.hcard .win::after{top:13px}
+.hcard .win::before{left:13px}.hcard .win::after{right:13px}
+.hcard .num{top:12px}
+.hcard .plate u{color:#f08a52}
+@media (max-aspect-ratio:1/1){.hcard .num{left:15px;top:14px}}

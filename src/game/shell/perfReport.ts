@@ -238,8 +238,8 @@ export function abrirPanelRendimiento(ctx: GameContext): void {
   q("pfCerrar").onclick = () => d.remove();
   const marcar = (): void => {
     const fpsSel = leerFps();
-    d.querySelectorAll<HTMLButtonElement>(".anQ").forEach((b) => { b.style.cssText = `margin:2px;padding:6px 10px;border-radius:8px;border:0;background:${b.dataset.q === ctx.quality.name ? "#e0a93b" : "#6b4a30"};color:${b.dataset.q === ctx.quality.name ? "#000" : "#f3e3c0"}`; });
-    d.querySelectorAll<HTMLButtonElement>(".anF").forEach((b) => { const on = fpsSel !== null && String(fpsSel) === b.dataset.f; b.style.cssText = `margin:2px;padding:6px 10px;border-radius:8px;border:0;background:${on ? "#e0a93b" : "#6b4a30"};color:${on ? "#000" : "#f3e3c0"}`; });
+    d.querySelectorAll<HTMLButtonElement>(".anQ").forEach((b) => { b.style.cssText = "margin:2px;padding:6px 10px"; b.classList.toggle("sel", b.dataset.q === ctx.quality.name); });
+    d.querySelectorAll<HTMLButtonElement>(".anF").forEach((b) => { const on = fpsSel !== null && String(fpsSel) === b.dataset.f; b.style.cssText = "margin:2px;padding:6px 10px"; b.classList.toggle("sel", on); });
   };
   marcar();
   d.querySelectorAll<HTMLButtonElement>(".anQ").forEach((b) => { b.onclick = () => { if (b.dataset.q !== ctx.quality.name) setQuality(b.dataset.q as "baja" | "media" | "alta"); }; });
