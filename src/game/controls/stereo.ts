@@ -8,6 +8,11 @@ import { crearMascara } from "./mascara";
 
 const IPD = 0.064;
 
+/** En la app de Android (Capacitor) oculta o muestra la barra de estado y la de navegación del sistema; en el navegador no hace nada. */
+const inmersivo = (on: boolean): void => {
+  try { (window as unknown as { HuellasNative?: { setImmersive?: (v: boolean) => void } }).HuellasNative?.setImmersive?.(on); } catch { /* sin puente nativo */ }
+};
+
 const ROTATE_HTML = '<div><div class="phone">📱</div><p>Gira el celular en horizontal<br>y colócalo en el visor</p></div>';
 const EXIT_HTML = "Toca 3 veces la pantalla para salir del visor";
 
@@ -100,6 +105,7 @@ export async function setupStereo(ctx: GameContext): Promise<void> {
     if (!nitidez.length) for (const eye of [eyeL, eyeR]) nitidez.push(...crearNitidez(eye));   // antes que la lente: el afilado va sobre la imagen sin deformar
     if (!quitarMascara) quitarMascara = crearMascara(scene, [eyeL, eyeR]);   // esquinas fuera de la lente: sin sombrear
     if (lenteActiva() && !lentes.length) lentes.push(crearLente(eyeL), crearLente(eyeR));
+    inmersivo(true);
     hud()?.classList.add("hidden");
     ensureEl("exitHint", EXIT_HTML).classList.remove("hidden");
     try {
@@ -123,6 +129,7 @@ export async function setupStereo(ctx: GameContext): Promise<void> {
     for (const l of lentes.splice(0)) l.dispose();
     for (const n of nitidez.splice(0)) n.dispose();
     quitarMascara?.(); quitarMascara = null;
+    inmersivo(false);
     document.getElementById("exitHint")?.classList.add("hidden");
     document.getElementById("rotate")?.classList.add("hidden");
     hud()?.classList.remove("hidden");
@@ -162,6 +169,7 @@ export async function setupStereo(ctx: GameContext): Promise<void> {
     st.stereo = false;
     scene.activeCameras = [];
     try { void wake?.release(); } catch { /* ya liberado */ }
+    if (!was) inmersivo(false);
     ctx.engine.setHardwareScalingLevel(1);
     // el visor se mantiene entre mundos: el flag global lo decide el shell (isVisorActive)
     if (was) setVisorActive(true);

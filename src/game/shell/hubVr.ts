@@ -2,6 +2,7 @@ import { Color3, DynamicTexture, Mesh, MeshBuilder, StandardMaterial, Texture, T
 import type { GameContext, Hotspot } from "../context";
 import type { ShowcaseHandle } from "../dinos";
 import { forward3, getState } from "../controls/state";
+import { iniciarPruebaVisor, pruebaVisor } from "./visorPerf";
 
 /* Menú de inicio en modo visor (pantalla partida): el mismo cuaderno de campo, pero colgado en el mundo.
    Las fichas forman un arco delante de la persona; se eligen con la mirada fija (anillo que se llena) o con el mando.
@@ -93,6 +94,7 @@ function material(scene: GameContext["scene"], name: string, tex: Texture): Stan
 export function setupHubVr(ctx: GameContext, d: Deps): void {
   const st = getState(ctx);
   const scene = ctx.scene;
+  let quitarPrueba: (() => void) | null = null;
   let built = false;
   let active = false;
   let settle = 0;
@@ -153,7 +155,7 @@ export function setupHubVr(ctx: GameContext, d: Deps): void {
       disposables.push(plane, tex);
     });
     // botones del pie
-    const btn = (name: string, label: () => string, ang: number, run: () => void, on?: () => boolean): void => {
+    const btn = (name: string, label: () => string, ang: number, run: () => void, on?: () => boolean, y = -1.05): void => {
       const tex = new DynamicTexture(`hubVrBtnTex${name}`, { width: 512, height: 150 }, scene, true);
       tex.hasAlpha = true;
       const plane = MeshBuilder.CreatePlane(`hubVrBtn${name}`, { width: 1.0, height: 0.3 }, scene);
@@ -161,12 +163,16 @@ export function setupHubVr(ctx: GameContext, d: Deps): void {
       let hover = false;
       const paint = (): void => dibujarBoton(tex, label(), hover, on?.());
       paint(); paints.push(paint);
-      place(plane, ang, -1.05, R);
+      place(plane, ang, y, R);
       hot.push({ mesh: plane, secs: 3, go: () => { run(); paint(); }, on: (v) => { if (v !== hover) { hover = v; paint(); } } });
       disposables.push(plane, tex);
     };
     btn("q", () => `⛏ Calidad: ${d.qualityName()}`, -0.17, () => d.openQuality());
     btn("r", () => `🦖 Tamaño real: ${d.realOn() ? "SÍ" : "NO"}`, 0.17, () => d.toggleReal(), () => d.realOn());
+    // segunda fila, más abajo: salir del visor y prueba de rendimiento (sin esto, quien activa el visor no podía volver a la vista normal)
+    btn("n", () => "↩ Volver a normal", -0.17, () => st.exit(), undefined, -1.42);
+    btn("p", () => (pruebaVisor.etiqueta() || "📊 Probar rendimiento"), 0.17, () => { void iniciarPruebaVisor(ctx); }, () => pruebaVisor.activa(), -1.42);
+    quitarPrueba = pruebaVisor.suscribir(() => { for (const p of paints) p(); });
   };
 
   const setActive = (v: boolean): void => {
@@ -225,6 +231,7 @@ export function setupHubVr(ctx: GameContext, d: Deps): void {
   });
 
   ctx.onDispose(() => {
+    quitarPrueba?.();
     document.body.classList.remove("hubvr");
     for (const x of disposables) { try { x.dispose(); } catch { /* ya liberado */ } }
     root.dispose();
