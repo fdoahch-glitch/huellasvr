@@ -5,6 +5,7 @@ import { createInfoCard } from "./card";
 import { Dino, View, type DinoSys } from "./dino";
 import { createFx } from "./fx";
 import { createHerd, herdWater } from "./herd";
+import { getGuard } from "../controls/guard";
 
 export { createPanel, stonePlate } from "./panel";
 export type { Panel, PanelOpts } from "./panel";
@@ -85,6 +86,7 @@ export async function setupDinos(ctx: GameContext): Promise<void> {
     view.update();
     for (const d of dinos) d.update(dt);
     separate(dinos, dt);
+    keepCameraOut(ctx, dinos, dt);
     if (!ctx.world.herd || dinos.length < 3) return;
     cool -= dt;
     const px = ctx.rig.position.x, pz = ctx.rig.position.z;
@@ -196,5 +198,26 @@ function separate(dinos: Dino[], dt: number): void {
       a.nudge(-nx * push * wa, -nz * push * wa);
       b.nudge(nx * push * wb, nz * push * wb);
     }
+  }
+}
+
+/** Distancia mínima (m) entre el ojo del jugador y el cuerpo de un dinosaurio: se acercan a olfatear, pero la cámara nunca entra. */
+const CAMARA_HOLGURA = 0.75;
+
+/**
+ * Saca la cámara de cualquier cuerpo que la alcance (el dinosaurio avanza, gira el cuello o el jugador camina hacia él).
+ * Vale para todos los mundos y especies. Suave si el solape es leve; inmediato si es profundo.
+ */
+function keepCameraOut(ctx: GameContext, dinos: Dino[], dt: number): void {
+  if (ctx.world.hub) return;
+  const p = ctx.rig.position, ey = p.y + ctx.camera.position.y;
+  for (const d of dinos) {
+    const push = d.pushOut(p.x, ey, p.z, CAMARA_HOLGURA);
+    if (!push) continue;
+    const len = Math.hypot(push[0], push[1]);
+    const k = len > 0.35 ? 1 : Math.min(1, dt * 14);
+    const q = getGuard(ctx).resolve(p.x + push[0] * k, p.z + push[1] * k, p.x, p.z);
+    p.x = q[0];
+    p.z = q[1];
   }
 }

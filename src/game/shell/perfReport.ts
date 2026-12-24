@@ -188,6 +188,12 @@ export async function correrPrueba(ctx: GameContext, progreso: (t: string) => vo
 export async function entregar(informe: Record<string, unknown>): Promise<string> {
   const texto = JSON.stringify(informe, null, 1);
   const nombre = `huellas-rendimiento-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-")}.json`;
+  // App Android (WebView): el puente nativo escribe el archivo en Descargas y copia el texto al portapapeles
+  try {
+    const nat = (window as unknown as { HuellasNative?: { guardarInforme?: (n: string, t: string) => string } }).HuellasNative;
+    const donde = nat?.guardarInforme?.(nombre, texto);
+    if (donde) return `Guardado en ${donde} (y copiado al portapapeles)`;
+  } catch { /* sin puente nativo: sigue con compartir/descargar */ }
   const archivo = new File([texto], nombre, { type: "application/json" });
   const nav = navigator as Navigator & { canShare?: (d: unknown) => boolean };
   try {

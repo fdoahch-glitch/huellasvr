@@ -21,6 +21,14 @@ public class MainActivity extends BridgeActivity {
         getBridge().getWebView().addJavascriptInterface(new Object() {
             @JavascriptInterface
             public void setImmersive(final boolean on) { runOnUiThread(() -> inmersivo(on)); }
+
+            /** Guarda el informe de rendimiento como archivo en Descargas (el WebView no sabe descargar blobs).
+             *  Devuelve el lugar donde quedó, o "" si no se pudo. Además lo deja en el portapapeles. */
+            @JavascriptInterface
+            public String guardarInforme(final String nombre, final String texto) {
+                copiarAlPortapapeles(texto);
+                return escribirDescarga(nombre, texto);
+            }
         }, "HuellasNative");
     }
 
@@ -31,6 +39,39 @@ public class MainActivity extends BridgeActivity {
     }
 
     private boolean visorInmersivo = false;
+
+    private String escribirDescarga(String nombre, String texto) {
+        try {
+            byte[] datos = texto.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                android.content.ContentValues v = new android.content.ContentValues();
+                v.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, nombre);
+                v.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "application/json");
+                v.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS);
+                android.net.Uri uri = getContentResolver().insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+                if (uri == null) return "";
+                try (java.io.OutputStream os = getContentResolver().openOutputStream(uri)) {
+                    if (os == null) return "";
+                    os.write(datos);
+                }
+                return "Descargas/" + nombre;
+            }
+            java.io.File dir = getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS);
+            if (dir == null) return "";
+            java.io.File f = new java.io.File(dir, nombre);
+            try (java.io.FileOutputStream os = new java.io.FileOutputStream(f)) { os.write(datos); }
+            return f.getAbsolutePath();
+        } catch (Throwable e) { return ""; }
+    }
+
+    private void copiarAlPortapapeles(final String texto) {
+        runOnUiThread(() -> {
+            try {
+                android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("Informe Huellas VR", texto));
+            } catch (Throwable ignorado) { /* sin portapapeles */ }
+        });
+    }
 
     private void inmersivo(boolean on) {
         try {
