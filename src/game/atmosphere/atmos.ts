@@ -1,8 +1,8 @@
-﻿import { Color3, Constants, Matrix, Mesh, MeshBuilder, SolidParticleSystem, TransformNode, type InstancedMesh } from "@babylonjs/core";
+﻿import { Color3, Matrix, Mesh, MeshBuilder, SolidParticleSystem, TransformNode, type InstancedMesh } from "@babylonjs/core";
 import type { GameContext } from "../context";
 import { canvasTexture, makeCanvas, mulberry32, unlitMaterial } from "./state";
 
-/** Rayos de luz, polvo/semillas flotando y mariposas. */
+/** Polvo/semillas flotando y mariposas. (Los «rayos de luz» —planos verticales aditivos— se quitaron: se veían como columnas blancas sueltas en el cielo.) */
 export async function setupAtmos(ctx: GameContext): Promise<void> {
   if (ctx.world.hub) return;
   const { scene } = ctx;
@@ -10,41 +10,6 @@ export async function setupAtmos(ctx: GameContext): Promise<void> {
   const high = ctx.quality.k >= 0.6;
   const root = new TransformNode("atmos", scene);
   const disposables: { dispose(): void }[] = [root];
-
-  // rayos de luz
-  const { c, g } = makeCanvas(64, 256);
-  const gr = g.createLinearGradient(0, 0, 64, 0);
-  gr.addColorStop(0, "rgba(255,240,200,0)");
-  gr.addColorStop(0.5, "rgba(255,240,200,.9)");
-  gr.addColorStop(1, "rgba(255,240,200,0)");
-  g.fillStyle = gr;
-  g.fillRect(0, 0, 64, 256);
-  const vg = g.createLinearGradient(0, 0, 0, 256);
-  g.globalCompositeOperation = "destination-in";
-  vg.addColorStop(0, "rgba(0,0,0,0)");
-  vg.addColorStop(0.25, "rgba(0,0,0,1)");
-  vg.addColorStop(1, "rgba(0,0,0,0)");
-  g.fillStyle = vg;
-  g.fillRect(0, 0, 64, 256);
-  const rt = canvasTexture(scene, "raysTex", c);
-  disposables.push(rt);
-  const rays: { m: Mesh; ph: number; base: number }[] = [];
-  for (let i = 0; i < (high ? 7 : 0); i++) {
-    const m = MeshBuilder.CreatePlane(`ray${i}`, { width: 4 + rnd() * 5, height: 34 + rnd() * 14, sideOrientation: Mesh.DOUBLESIDE }, scene);
-    const mat = unlitMaterial(ctx, `rayMat${i}`, rt, new Color3(1, 1, 1));
-    mat.alphaMode = Constants.ALPHA_ADD;
-    mat.disableDepthWrite = true;
-    mat.alpha = 0.1;
-    m.material = mat;
-    const a = rnd() * 6.283, r = 18 + rnd() * 50;
-    m.position.set(Math.cos(a) * r, 15, Math.sin(a) * r - 10);
-    m.rotation.set(0, rnd() * 3, 0.32);
-    m.isPickable = false;
-    m.alphaIndex = 3;
-    m.parent = root;
-    rays.push({ m, ph: rnd() * 6, base: 0.05 + rnd() * 0.07 });
-    disposables.push(m, mat);
-  }
 
   // polvo / semillas alrededor del jugador
   const M = high ? 90 : 0;
@@ -106,11 +71,6 @@ export async function setupAtmos(ctx: GameContext): Promise<void> {
   ctx.onFrame((dt, t) => {
     const night = ctx.env.mode === "noche" ? 0 : 1, rainK = 1 - Math.min(1, ctx.env.rain * 1.4), L = night * rainK;
     ctx.env.wind = t;
-    for (const r of rays) {
-      const a = r.base * (0.6 + 0.4 * Math.sin(t * 0.3 + r.ph)) * L * (ctx.env.mode === "atardecer" ? 1.6 : 1);
-      (r.m.material as { alpha: number }).alpha = a;
-      r.m.setEnabled(a > 0.004);
-    }
     if (sps) {
       const on = L > 0.1;
       sps.mesh.setEnabled(on);

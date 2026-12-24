@@ -1,7 +1,7 @@
 import { Mesh, PBRMaterial, Texture, TransformNode, Vector3 } from "@babylonjs/core";
 import type { Color3 } from "@babylonjs/core";
 import type { GameContext } from "../context";
-import { buildMesh, canvasTexture, linear, mulberry32, newCanvas, polyOffset, unlitMaterial, litMaterial } from "./util";
+import { buildMesh, canvasTexture, linear, mulberry32, newCanvas, polyOffset, unlitMaterial, litMaterial, usaMundoBlender } from "./util";
 
 interface WRiver { pts: Vector3[]; w: number }
 interface WLagoon { x: number; z: number; rx: number; rz: number; rot?: number; y?: number; y0?: number }
@@ -74,8 +74,13 @@ export function setupWaterData(ctx: GameContext): void {
   ctx.onDispose(() => { cache = new WeakMap(); });
 }
 
-function ribbon(scene: GameContext["scene"], pts: Vector3[], width: number, y: number, mat: PBRMaterial, seed: number, uScale: number): Mesh {
+/**
+ * Cinta a lo largo de un cauce. Con `yAt` se apoya sobre el terreno: cada sección toma el punto MÁS BAJO entre el eje y las dos orillas
+ * (la ladera alta queda cubierta por el suelo y marca la orilla; la baja queda a ras, sin hueco) más `y`, y se suaviza a lo largo.
+ */
+function ribbon(scene: GameContext["scene"], pts: Vector3[], width: number, y: number, mat: PBRMaterial, seed: number, uScale: number, yAt?: (x: number, z: number) => number): Mesh {
   const n = pts.length, pos: number[] = [], uv: number[] = [], idx: number[] = [];
+  const L: [number, number, number, number][] = [], ys: number[] = [];
   let dist = 0;
   for (let i = 0; i < n; i++) {
     const p = pts[i], a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)];
@@ -84,8 +89,14 @@ function ribbon(scene: GameContext["scene"], pts: Vector3[], width: number, y: n
     const l = Math.hypot(tx, tz) || 1;
     tx /= l; tz /= l;
     const w = width * (1 + 0.16 * Math.sin(i * 0.45 + seed)) * 0.5;
-    pos.push(p.x - tz * w, y, p.z + tx * w, p.x + tz * w, y, p.z - tx * w);
+    L.push([p.x - tz * w, p.z + tx * w, p.x + tz * w, p.z - tx * w]);
+    ys.push(yAt ? Math.min(yAt(p.x, p.z), yAt(L[i][0], L[i][1]), yAt(L[i][2], L[i][3])) : 0);
     uv.push(dist / uScale, 0, dist / uScale, 1);
+  }
+  const ysm = yAt ? ys.map((_, i) => { let s = 0, c = 0; for (let k = -3; k <= 3; k++) { const j = i + k; if (j >= 0 && j < n) { s += ys[j]; c++; } } return s / c; }) : ys;
+  for (let i = 0; i < n; i++) {
+    const yy = yAt ? ysm[i] + y : y;
+    pos.push(L[i][0], yy, L[i][1], L[i][2], yy, L[i][3]);
     if (i < n - 1) { const k = i * 2; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
   }
   const m = buildMesh("ribbon", scene, pos, idx);
@@ -121,6 +132,9 @@ export function setupWater(ctx: GameContext): void {
     const root = new TransformNode("water", scene);
     const owned: { dispose(): void }[] = [root];
     const forest = !!world.forest;
+    // Mundo de Blender: el terreno no es plano, así que los cauces se apoyan en él (yAt) y las barras de arena ya vienen en el GLB.
+    const blender = usaMundoBlender(ctx.worldKey) && !!world.terrain;
+    const yAt = blender ? (x: number, z: number): number => ctx.terrain.groundY(x, z) : undefined;
     const SCW = forest ? 4 : 1;
     const { c, g } = newCanvas(256 * SCW, 64 * SCW);
     const P: Record<string, string> = Object.assign({ edge: "#c9d2d4", mid: "#a4b6c1", center: "#8fa7b8", sA: "rgba(244,205,208,.55)", sB: "rgba(255,255,255,.35)" }, (world.waterPal || {}) as Record<string, string>);
@@ -129,17 +143,21 @@ export function setupWater(ctx: GameContext): void {
     g.fillStyle = gr; g.fillRect(0, 0, 256 * SCW, 64 * SCW);
     for (let i = 0; i < 70 * SCW * SCW; i++) {
       const x = rnd() * 256 * SCW, y = (4 + rnd() * 56) * SCW, l = (14 + rnd() * 60) * SCW;
+      g.globalAlpha = blender ? 0.7 : 1;
       g.strokeStyle = rnd() < 0.55 ? P.sA : P.sB; g.lineWidth = (1 + rnd() * 1.6) * (SCW > 1 ? 1.4 : 1);
       for (const ox of [-256 * SCW, 0, 256 * SCW]) { g.beginPath(); g.moveTo(x + ox, y); g.lineTo(x + ox + l, y + (rnd() - 0.5) * 2 * SCW); g.stroke(); }
     }
+    g.globalAlpha = 1;
     const tex = canvasTexture(scene, c, { repeat: true, aniso: 8 });
     owned.push(tex);
 
     const wmat = unlitMaterial("waterMat", scene);
     wmat.albedoTexture = tex; wmat.alpha = 0.94; wmat.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHABLEND;
-    polyOffset(wmat, forest ? 0 : -2, forest ? -1 : -2);
+    polyOffset(wmat, blender ? -3 : forest ? 0 : -2, blender ? -3 : forest ? -1 : -2);
+    // La paleta pasa por el tonemapping y el agua con rayas blancas se lavaba a gris: en mundos de Blender se baja un poco el brillo base.
+    const BASE = blender ? 0.62 : 1;
     const bankC: Color3 = linear((world.bankColor as string) || "#b9a67f"), barC: Color3 = linear((world.barColor as string) || "#cdbb94");
-    const bmat = litMaterial("bankMat", scene, bankC); polyOffset(bmat, -1, -1);
+    const bmat = litMaterial("bankMat", scene, bankC); polyOffset(bmat, blender ? -2 : -1, blender ? -2 : -1);
     const smat = litMaterial("barMat", scene, barC); polyOffset(smat, -3, -3);
     owned.push(wmat, bmat, smat);
     const add = (m: Mesh): void => { m.parent = root; m.freezeWorldMatrix(); owned.push(m); };
@@ -154,8 +172,8 @@ export function setupWater(ctx: GameContext): void {
     }
     const WWm = world.waterW || 1;
     W.rivers.forEach((r, i) => {
-      if (!world.noBank) add(ribbon(scene, r.pts, r.w + 3, 0.03, bmat, i * 1.7, 8));
-      add(ribbon(scene, r.pts, r.w * WWm, 0.045, wmat, i * 1.7, forest ? 14 : 8));
+      if (!world.noBank) add(ribbon(scene, r.pts, r.w + 3, blender ? 0.07 : 0.03, bmat, i * 1.7, 8, yAt));
+      add(ribbon(scene, r.pts, r.w * WWm, blender ? 0.1 : 0.045, wmat, i * 1.7, forest ? 14 : 8, yAt));
     });
     W.lagoons.forEach((l) => {
       const layers: [number, PBRMaterial, number][] = world.noBank ? [[1, wmat, 0.045]] : [[1.18, bmat, 0.03], [1, wmat, 0.045]];
@@ -165,7 +183,7 @@ export function setupWater(ctx: GameContext): void {
         add(m);
       }
     });
-    W.bars.forEach((b) => { const m = disc(scene, 28, smat, b.rx, b.rz, b.rot || 0); m.position.set(b.x, 0.07, b.z); add(m); });
+    if (!blender) W.bars.forEach((b) => { const m = disc(scene, 28, smat, b.rx, b.rz, b.rot || 0); m.position.set(b.x, 0.07, b.z); add(m); });
 
     // capa de brillo suave que se mueve en sentido contrario
     const { c: c2, g: g2 } = newCanvas(128 * SCW, 64 * SCW), r2 = mulberry32(5);
@@ -176,11 +194,11 @@ export function setupWater(ctx: GameContext): void {
     }
     const tex2 = canvasTexture(scene, c2, { repeat: true, aniso: 4 });
     const mat2 = unlitMaterial("waterGlow", scene);
-    mat2.albedoTexture = tex2; mat2.alpha = forest ? 0.22 : 0.5; mat2.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHABLEND;
+    mat2.albedoTexture = tex2; mat2.alpha = forest ? 0.22 : 0.28; mat2.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHABLEND;
     mat2.disableDepthWrite = true;
-    polyOffset(mat2, forest ? 0 : -4, forest ? -2 : -4);
+    polyOffset(mat2, blender ? -4 : forest ? 0 : -4, blender ? -4 : forest ? -2 : -4);
     owned.push(tex2, mat2);
-    W.rivers.forEach((r, i) => add(ribbon(scene, r.pts, r.w * 0.96 * WWm, 0.05, mat2, i * 2.3 + 1, 5)));
+    W.rivers.forEach((r, i) => add(ribbon(scene, r.pts, r.w * 0.96 * WWm, blender ? 0.115 : 0.05, mat2, i * 2.3 + 1, 5, yAt)));
     W.lagoons.forEach((l) => {
       const m = disc(scene, 40, mat2, l.rx * 0.97, l.rz * 0.97, l.rot || 0);
       m.position.set(l.x, l.y0 !== undefined ? l.y0 + 0.025 : 0.05, l.z);
@@ -188,7 +206,17 @@ export function setupWater(ctx: GameContext): void {
     });
 
     const t1 = tex as Texture, t2 = tex2 as Texture;
+    // El agua no recibe luz (material sin iluminación): se oscurece sola con la hora para no brillar de noche.
+    const oscuridad: Record<string, number> = { dia: 1, amanecer: 0.8, atardecer: 0.78, noche: 0.3 };
+    let k = 1;
+    wmat.albedoColor.set(BASE, BASE, BASE);
     ctx.onFrame((dt, t) => {
+      const kObj = (oscuridad[ctx.env.mode] ?? 1) * (1 - 0.25 * Math.min(1, ctx.env.rain));
+      if (Math.abs(kObj - k) > 0.004) {
+        k += (kObj - k) * Math.min(1, dt * 1.5);
+        wmat.albedoColor.set(k * BASE, k * BASE, k * BASE);
+        mat2.alpha = (forest ? 0.22 : 0.28) * k;
+      }
       t1.uOffset -= dt * 0.03;
       t2.uOffset += dt * 0.06;
       t2.vOffset = Math.sin(t * 0.4) * 0.06;
