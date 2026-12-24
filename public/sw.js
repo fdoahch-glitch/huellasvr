@@ -44,7 +44,7 @@ self.addEventListener('message', (e) => {
   e.waitUntil((async () => {
     const man = d.manifest, c = await caches.open(CACHE);
     const total = man.files.reduce((a, f) => a + f.s, 0);
-    let hecho = 0, fallos = 0;
+    let hecho = 0, fallos = 0, nuevos = 0, bajados = 0;
     for (const f of man.files) {
       const k = KEY(f);
       if (await c.match(k)) { hecho += f.s; continue; }
@@ -54,12 +54,13 @@ self.addEventListener('message', (e) => {
         await c.put(k, res);
       } catch (err) { fallos++; }
       hecho += f.s;
+      nuevos++; bajados += f.s;
       await avisar({ type: 'progreso', hecho, total });
     }
     const vigentes = new Set(man.files.map(KEY));
     for (const r of await c.keys()) { const n = new URL(r.url); if (n.pathname.endsWith('manifest.json')) continue; if (![...vigentes].some((v) => r.url.endsWith(v))) await c.delete(r); }
     if (!fallos) await c.put('manifest.json', new Response(JSON.stringify(man)));
     mapa = null;
-    await avisar({ type: 'listo', build: man.build, fallos });
+    await avisar({ type: 'listo', build: man.build, fallos, nuevos, bajados, total: man.files.length });
   })());
 });
