@@ -6,6 +6,7 @@ import { medidorDe } from "./shell/instrument";
 import "./shell/ui.css";
 import "./shell/hub.css";
 import "./shell/game.css";
+import "./shell/piedra.css";
 import { createContext, type DisposableContext } from "./createContext";
 import { buildDinoList, publishedWorlds, realMode } from "./config";
 import { setupWorldEnvironment } from "./world";
