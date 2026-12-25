@@ -11,8 +11,8 @@ import { aligerarPbr } from "./pbrLite";
 /** Prefijo del GLB generado por scripts/blender/world1_escena.py para cada mundo. */
 const ARCHIVO: Record<string, string> = { atacamatitan: "tolar" };
 
-/** Mallas procedurales de Tolar que reemplaza el mundo modelado en Blender (el resto: cielo, nubes, dinos, efectos, se mantiene). */
-const REEMPLAZADAS = /^(terrain|mountains|ribbon|disc|shrub_|noth_|lod_real_|real_models\/|env\d+_)/;
+/** Mallas procedurales de Tolar que reemplaza el mundo modelado en Blender (el resto: cielo, nubes, dinos, efectos, se mantiene). El agua (ribbon/disc) NO se reemplaza: ver abajo. */
+const REEMPLAZADAS = /^(terrain|mountains|shrub_|noth_|lod_real_|real_models\/|env\d+_)/;
 
 /**
  * Modo de prueba `?blender=1`: carga el GLB reconstruido en Blender (terreno, montañas, cauces, rocas y vegetación)
@@ -39,6 +39,11 @@ export async function setupBlenderWorld(ctx: GameContext): Promise<void> {
       m.setEnabled(false);
       m.isVisible = false;
     }
+  }
+  // Agua: los cauces del GLB son cintas planas de pocos vértices (sin UV, con reflejo de entorno al 160 %) que se hundían en el terreno
+  // y se quemaban a blanco en una línea. Los reemplaza el agua del juego (water.ts), que sigue la altura del terreno en los 5 mundos.
+  for (const m of container.meshes) {
+    if (/^agua/i.test(m.material?.name ?? "")) { m.setEnabled(false); m.isVisible = false; }
   }
 
   // Mismos ajustes de niebla que los originales: las montañas no se ven afectadas por la niebla (mountains.ts).

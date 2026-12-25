@@ -113,3 +113,6 @@ export const GLSL_NOISE = `
 float wHash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float wVn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(wHash(i), wHash(i + vec2(1.0, 0.0)), f.x), mix(wHash(i + vec2(0.0, 1.0)), wHash(i + vec2(1.0, 1.0)), f.x), f.y); }
 `;
+
+/** ¿Este mundo se dibuja con el GLB de Blender? (mismo criterio que main.ts; `?blender=0` lo apaga). El agua se arma distinto en cada caso. */
+export const usaMundoBlender = (worldKey: string): boolean => worldKey !== "portada" && new URLSearchParams(location.search).get("blender") !== "0";

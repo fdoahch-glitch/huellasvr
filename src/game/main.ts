@@ -11,6 +11,7 @@ import { buildDinoList, publishedWorlds, realMode } from "./config";
 import { setupWorldEnvironment } from "./world";
 import { setupFlora } from "./flora";
 import { setupBlenderWorld, esMovil } from "./world/blenderWorld";
+import { usaMundoBlender } from "./world/util";
 import { setupDinos, warmUp } from "./dinos";
 import { setupControls, enterVisor, exitVisor, isVisorActive } from "./controls";
 import { setupAtmosphere, cycleTimeOfDay, toggleRain, toggleMute, setQuality } from "./atmosphere";
@@ -115,7 +116,7 @@ async function boot(): Promise<void> {
     await setupHub(ctx, { goWorld, onProgress: hud.setProgress });
   } else {
     await setupFlora(ctx);
-    if (params.get("blender") !== "0" && worldKey !== "portada") {
+    if (usaMundoBlender(worldKey)) {
       try { await setupBlenderWorld(ctx); } catch (e) { console.warn("mundo Blender no disponible, se usa el procedural", e); }
     }
     ctx.events.addEventListener("dino-loaded", (e) => {
