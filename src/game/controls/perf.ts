@@ -107,7 +107,7 @@ export async function setupPerf(ctx: GameContext): Promise<void> {
       intervalos.sort((a, b) => a - b);
       const med = intervalos[intervalos.length >> 1] || 0, p95 = intervalos[Math.floor(intervalos.length * 0.95)] || 0;
       const irregulares = intervalos.filter((v) => v > med * 1.4).length / Math.max(1, intervalos.length);
-      jitter = `${pantalla.hz} Hz · tope ${cadencia().fps.toFixed(0)} · cuadro mediano ${med.toFixed(1)} ms · p95 ${p95.toFixed(1)} ms · irregulares ${(irregulares * 100).toFixed(0)} %\n`;
+      jitter = `${pantalla.hz} Hz · tope ${cadencia().fps} · cuadro mediano ${med.toFixed(1)} ms · p95 ${p95.toFixed(1)} ms · irregulares ${(irregulares * 100).toFixed(0)} %\n`;
     }
     intervalos.length = 0;
     if (box) box.style.whiteSpace = "pre";

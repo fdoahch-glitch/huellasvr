@@ -36,21 +36,12 @@ export function medirRefresco(): Promise<number> {
 }
 
 /**
- * Cuántos cuadros de pantalla (vsync) pasan entre un dibujo y el siguiente para llegar a `fps` SIN irregularidad.
- * Solo sirven los divisores exactos del refresco: en una pantalla de 90 Hz, dibujar «a 60» alterna cuadros de 11 y de 22 ms
- * (se ve a tirones aunque el promedio diga 60); lo parejo es 90 (cada vsync) o 45 (cada 2). En 60 y 120 Hz, 60 fps es exacto.
- * Se redondea hacia arriba: nunca se dibuja más rápido que el tope pedido (salvo hasta un 25 % por encima en pantallas de 72 Hz).
+ * Cadencia del dibujo: SIEMPRE el tope pedido (60 por defecto), también en pantallas de 90/120/144 Hz (decisión del dueño del proyecto).
+ * En 90 Hz el navegador no reparte 60 parejos; por eso la app Android pide al sistema el modo de 60 Hz (MainActivity.fijarPantalla60Hz).
  */
-export function cuadrosPorDibujo(fps: number, hz: number = pantalla.hz): number {
-  if (fps <= 0) return 1;
-  return Math.max(1, Math.ceil(hz / fps - 0.25));
-}
-
-/** Cadencia efectiva del dibujo: cada cuántos vsync se dibuja y a cuántos cuadros por segundo eso equivale. */
-export function cadencia(): { k: number; fps: number; paso: number } {
-  const k = cuadrosPorDibujo(fpsMaximo());
-  const vsync = 1000 / Math.max(24, pantalla.hz);
-  return { k, fps: pantalla.hz / k, paso: k * vsync };
+export function cadencia(): { fps: number; paso: number } {
+  const fps = fpsMaximo();
+  return { fps, paso: 1000 / fps };
 }
 
 export const esCelular = (): boolean => /Android|iPhone|iPad|Mobi/i.test(navigator.userAgent);
