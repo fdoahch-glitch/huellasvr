@@ -23,7 +23,6 @@ export async function setupQuality(ctx: GameContext): Promise<void> {
   if (ctx.world.hub) return;
   const b = document.getElementById("btnCalidad");
   if (!b) return;
-  b.textContent = qualityLabel(ctx);
   b.title = `Calidad gráfica: ${ctx.quality.name}`;
   b.setAttribute("aria-label", `Calidad gráfica: ${ctx.quality.name}`);
   const click = (): void => cycleQuality(ctx);

@@ -28,7 +28,32 @@ const CW = 0.88, CH = 1.34; // ficha (m)
 const STEP = 0.288;       // separación angular entre fichas (rad)
 const PLATE = 0.31;       // parte baja de la ficha que ocupa la etiqueta de papel
 
-const PAPEL = "#e9dcbc", TINTA = "#2b1d12", CAFE = "#6b4a26", AMBAR = "#e0a93c", ROJIZO = "#7a3f12";
+// Paleta de piedra y hueso (igual que piedra.css)
+const HUESO = "#efe4c8", HUESO2 = "#d9cba6", FILO = "#1b1712", AMBAR = "#e0a93c", ROJO = "#e0763f";
+
+/** Grano de roca: se genera una sola vez por tamaño (ruido determinista) y se reutiliza al repintar. */
+const granos = new Map<string, HTMLCanvasElement>();
+function grano(W: number, H: number, claro: number): HTMLCanvasElement {
+  const key = `${W}x${H}:${claro}`;
+  let c = granos.get(key);
+  if (c) return c;
+  c = document.createElement("canvas"); c.width = W; c.height = H;
+  const g = c.getContext("2d")!;
+  const base = g.createLinearGradient(0, 0, W * 0.3, H);
+  base.addColorStop(0, `rgb(${98 + claro},${90 + claro},${80 + claro})`); base.addColorStop(1, `rgb(${50 + claro},${45 + claro},${39 + claro})`);
+  g.fillStyle = base; g.fillRect(0, 0, W, H);
+  let seed = 12345;
+  const rnd = (): number => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  for (let i = 0; i < (W * H) / 90; i++) {
+    const x = rnd() * W, y = rnd() * H, r = 0.8 + rnd() * 2.2, v = rnd();
+    g.fillStyle = v < 0.5 ? `rgba(10,8,5,${0.08 + rnd() * 0.16})` : `rgba(230,215,180,${0.05 + rnd() * 0.1})`;
+    g.beginPath(); g.arc(x, y, r, 0, 6.2832); g.fill();
+  }
+  g.strokeStyle = "rgba(230,215,180,.07)"; g.lineWidth = 2;
+  for (let i = 0; i < 9; i++) { const y0 = rnd() * H; g.beginPath(); g.moveTo(0, y0); g.bezierCurveTo(W * 0.3, y0 + rnd() * 60 - 30, W * 0.6, y0 + rnd() * 60 - 30, W, y0 + rnd() * 80 - 40); g.stroke(); }
+  granos.set(key, c);
+  return c;
+}
 
 function ajustar(g: CanvasRenderingContext2D, text: string, maxW: number, size: number, weight: string, style = ""): void {
   let s = size;
@@ -47,26 +72,29 @@ function dibujarFicha(tex: DynamicTexture, c: VrCard, n: number, hover: boolean)
   const wy1 = H * (1 - PLATE);
   const grd = g.createLinearGradient(0, 0, 0, wy1);
   grd.addColorStop(0, hover ? "rgba(224,169,60,.32)" : "rgba(40,26,14,.40)"); grd.addColorStop(1, hover ? "rgba(224,169,60,.20)" : "rgba(40,26,14,.28)");
+  g.drawImage(grano(W, H, 0), 0, 0);
   g.fillStyle = grd; g.fillRect(0, 0, W, wy1);
-  g.strokeStyle = "rgba(233,220,188,.22)"; g.lineWidth = 2;
+  g.strokeStyle = "rgba(239,228,200,.2)"; g.lineWidth = 2;
   for (let i = 1; i < 4; i++) { g.beginPath(); g.moveTo(0, (wy1 * i) / 4); g.lineTo(W, (wy1 * i) / 4); g.moveTo((W * i) / 4, 0); g.lineTo((W * i) / 4, wy1); g.stroke(); }
-  g.strokeStyle = "rgba(233,220,188,.7)"; g.lineWidth = 5;
+  g.strokeStyle = "rgba(239,228,200,.75)"; g.lineWidth = 5;
   for (const [x, y, dx] of [[26, 26, 1], [W - 26, 26, -1]] as const) { g.beginPath(); g.moveTo(x, y + 26); g.lineTo(x, y); g.lineTo(x + 26 * dx, y); g.stroke(); }
-  g.fillStyle = "rgba(233,220,188,.85)"; g.font = "bold 22px Georgia, serif"; g.textAlign = "center"; g.textBaseline = "middle";
+  g.fillStyle = "rgba(239,228,200,.9)"; g.font = "bold 22px Georgia, serif"; g.textAlign = "center"; g.textBaseline = "middle";
   g.fillText(`N.º ${String(n).padStart(2, "0")}`, W / 2, 34);
-  // etiqueta de papel
-  g.fillStyle = PAPEL; g.fillRect(0, wy1, W, H - wy1);
-  g.fillStyle = CAFE; g.fillRect(0, wy1, W, 5);
-  g.fillStyle = TINTA; ajustar(g, c.title.toUpperCase(), W - 40, 66, "bold");
-  g.fillText(c.title.toUpperCase(), W / 2, wy1 + (H - wy1) * 0.24);
-  g.fillStyle = "#4a3520"; ajustar(g, c.sci, W - 40, 42, "normal", "italic");
-  g.fillText(c.sci, W / 2, wy1 + (H - wy1) * 0.5);
-  g.fillStyle = "#7a4a26"; ajustar(g, c.meta, W - 40, 40, "bold");
-  g.fillText(c.meta, W / 2, wy1 + (H - wy1) * 0.73);
-  g.fillStyle = ROJIZO; ajustar(g, "MIRA PARA ENTRAR", W - 48, 28, "bold");
-  g.fillText("MIRA PARA ENTRAR", W / 2, wy1 + (H - wy1) * 0.93);
+  // lápida de roca con el nombre tallado
+  g.drawImage(grano(W, H, -14), 0, wy1, W, H - wy1, 0, wy1, W, H - wy1);
+  g.fillStyle = "rgba(0,0,0,.55)"; g.fillRect(0, wy1, W, 6);
+  g.fillStyle = "rgba(179,167,143,.4)"; g.fillRect(0, wy1 + 6, W, 2);
+  const tallar = (txt: string, y: number, color: string): void => { g.fillStyle = "rgba(0,0,0,.75)"; g.fillText(txt, W / 2, y - 2); g.fillStyle = "rgba(255,255,255,.18)"; g.fillText(txt, W / 2, y + 2); g.fillStyle = color; g.fillText(txt, W / 2, y); };
+  ajustar(g, c.title.toUpperCase(), W - 40, 66, "bold");
+  tallar(c.title.toUpperCase(), wy1 + (H - wy1) * 0.24, HUESO);
+  ajustar(g, c.sci, W - 40, 42, "normal", "italic");
+  tallar(c.sci, wy1 + (H - wy1) * 0.5, HUESO2);
+  ajustar(g, c.meta, W - 40, 40, "bold");
+  tallar(c.meta, wy1 + (H - wy1) * 0.73, "#f0c27a");
+  ajustar(g, "MIRA PARA ENTRAR", W - 48, 28, "bold");
+  tallar("MIRA PARA ENTRAR", wy1 + (H - wy1) * 0.93, ROJO);
   g.restore();
-  g.lineWidth = hover ? 12 : 6; g.strokeStyle = hover ? AMBAR : "rgba(233,220,188,.75)";
+  g.lineWidth = hover ? 12 : 8; g.strokeStyle = hover ? AMBAR : FILO;
   g.beginPath(); g.roundRect(pad, pad, W - pad * 2, H - pad * 2, r); g.stroke();
   tex.update();
 }
@@ -75,11 +103,20 @@ function dibujarBoton(tex: DynamicTexture, label: string, hover: boolean, on = f
   const g = tex.getContext() as CanvasRenderingContext2D;
   const W = tex.getSize().width, H = tex.getSize().height;
   g.clearRect(0, 0, W, H);
-  g.fillStyle = hover ? "#e8b84c" : on ? "#d9a840" : PAPEL; g.strokeStyle = hover ? "#7a4a26" : CAFE; g.lineWidth = hover ? 10 : 6;
-  g.beginPath(); g.roundRect(8, 8, W - 16, H - 16, 36); g.fill(); g.stroke();
-  g.fillStyle = TINTA; g.textAlign = "center"; g.textBaseline = "middle";
+  g.save();
+  g.beginPath(); g.roundRect(8, 8, W - 16, H - 16, 36); g.clip();
+  if (hover || on) { g.fillStyle = hover ? "#e8b84c" : "#d9a840"; g.fillRect(0, 0, W, H); g.globalAlpha = 0.35; g.drawImage(grano(W, H, 40), 0, 0); g.globalAlpha = 1; }
+  else g.drawImage(grano(W, H, 0), 0, 0);
+  g.restore();
+  g.strokeStyle = hover ? AMBAR : FILO; g.lineWidth = hover ? 10 : 8;
+  g.beginPath(); g.roundRect(8, 8, W - 16, H - 16, 36); g.stroke();
+  g.strokeStyle = "rgba(179,167,143,.45)"; g.lineWidth = 3;
+  g.beginPath(); g.roundRect(15, 15, W - 30, H - 30, 30); g.stroke();
+  g.textAlign = "center"; g.textBaseline = "middle";
   ajustar(g, label, W - 60, Math.round(H * 0.42), "bold");
-  g.fillText(label, W / 2, H / 2 + 3);
+  const claro = hover || on;
+  g.fillStyle = claro ? "rgba(255,240,200,.45)" : "rgba(0,0,0,.75)"; g.fillText(label, W / 2, H / 2 + (claro ? 5 : 1));
+  g.fillStyle = claro ? "#241406" : HUESO; g.fillText(label, W / 2, H / 2 + 3);
   tex.update();
 }
 
