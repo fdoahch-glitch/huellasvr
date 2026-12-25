@@ -2,6 +2,7 @@ import { DynamicTexture, Mesh, MeshBuilder, Quaternion, Ray, Vector3, VertexData
 import type { DinoAgent, GameContext, Hotspot } from "../context";
 import { flatMaterial } from "./locomotion";
 import { emitDinoTap, eyePos, forward3, getState, groundHit, hideWelcome, pickDino, type GroundHit } from "./state";
+import { hyp } from "../world/hyp";
 
 const N = 40;
 const SEG = 36;
@@ -136,7 +137,7 @@ export async function setupGaze(ctx: GameContext): Promise<void> {
     let tgt = cur;
     if (cool > 0) { cool -= dt; tgt = null; }
     if (!tgt) { key = null; prog = 0; anchor = null; setArc(0); setNum(0); return; }
-    if (tgt.key !== key || (tgt.kind === "ground" && anchor && Math.hypot(tgt.g.x - anchor.x, tgt.g.z - anchor.z) > 1.6)) {
+    if (tgt.key !== key || (tgt.kind === "ground" && anchor && hyp(tgt.g.x - anchor.x, tgt.g.z - anchor.z) > 1.6)) {
       key = tgt.key; prog = 0; anchor = tgt.kind === "ground" ? { x: tgt.g.x, z: tgt.g.z } : null;
     }
     prog += dt / tgt.secs;

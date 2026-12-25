@@ -16,6 +16,7 @@
 import type { GameContext } from "../context";
 import { parseSun } from "../createContext";
 import { atmosState } from "./state";
+import { hyp } from "../world/hyp";
 
 /** Exposicion de three.js (1.7) -> Babylon: three divide por 0.6 dentro de su ACES. */
 const EXPOSURE = 1.7 / 0.6;
@@ -87,6 +88,7 @@ export async function setupRealism(ctx: GameContext): Promise<void> {
     }
   }
 
+  S.prepararMateriales = markUnlit;
   if (ctx.quality.name === "baja") {
     let n = 0, acc = 0;
     ctx.onFrame((dt) => {
@@ -144,6 +146,7 @@ export async function setupRealism(ctx: GameContext): Promise<void> {
     }
   };
 
+  S.prepararMateriales = (): void => { markUnlit(); markMeshes(); };
   let n = 0, acc = 0;
   ctx.onFrame((dt) => {
     acc += dt;
@@ -157,7 +160,7 @@ export async function setupRealism(ctx: GameContext): Promise<void> {
       return;
     }
     // sombra guardada: se redibuja solo si caminaste > 15 m (cada redibujo es un tirón: menos veces = menos tirones; el mapa cubre 48 m a cada lado), aparecieron objetos nuevos o durante la carga
-    const mv = Math.hypot(v.x - last.x, v.z - last.z);
+    const mv = hyp(v.x - last.x, v.z - last.z);
     // Durante la carga el mapa se redibujaba cada 0,6 s (hasta 13 s): cada redibujo es un tirón de 30-90 ms en Mali y caía justo en la
     // medición inicial. Ahora solo se redibuja al aparecer casters nuevos (dirty), al caminar > 15 m y dos veces de repaso (a ~2 s y ~6 s).
     const repaso = n === 14 || n === 40;

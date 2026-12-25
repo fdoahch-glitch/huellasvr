@@ -3,7 +3,7 @@ import { getState } from "./state";
 import { adapt } from "./stereo";
 import { atmosState } from "../atmosphere/state";
 import { perfState } from "../shell/perfReport";
-import { fpsMaximo, pantalla } from "../shell/ajustes";
+import { cadencia, pantalla } from "../shell/ajustes";
 import { nitidezLite } from "./nitidez";
 import { detalle, fijarDetalle } from "./detalle";
 import { anisoLimitado, limitarAniso } from "./aniso";
@@ -34,10 +34,10 @@ export async function setupPerf(ctx: GameContext): Promise<void> {
   const S = atmosState(ctx);
   const gob = perfState.gobierno;
   gob.cap = adapt.cap; gob.detalle = detalle.factor; gob.aniso = 8;
-  const objetivo = (): number => fpsMaximo();   // siempre 60 (o 30 si se eligió): ver FPS_LIMITE
+  const objetivo = (): number => cadencia().fps;   // lo que realmente se dibuja: 60 (o 45 en 90 Hz, 30 si se eligió): ver cadencia()
   let ventana = 0, nCuadros = 0, tardios = 0, picos = 0, tEspera = 0;
   let buenas = 0, ultimaBajada = -99, fpsAntes = 0, inutiles = 0, bloqueoHasta = 0, subidaDesde = -99, capAntesSubida = adapt.cap, detSubida = -99;
-  let anisoDesde = -99;
+  let anisoDesde = -99, fallosSubida = 0;   // cada cambio de resolución realoca el lienzo y las texturas de proceso: es un tirón; por eso las subidas fallidas se espacian cada vez más
   let tPrev = performance.now();
   ctx.onFrame((dt0, t) => {
     const ahora = performance.now(), dt = (ahora - tPrev) / 1000;   // tiempo real entre cuadros (el dt del motor se corta en 0,1 s)
@@ -57,7 +57,7 @@ export async function setupPerf(ctx: GameContext): Promise<void> {
     if (fps < obj * 0.92 || frac > 0.15) {
       buenas = 0;
       if (t - subidaDesde < 8 && adapt.cap > capAntesSubida) {      // la subida reciente falló: vuelve y no la reintenta por 45 s
-        adapt.cap = capAntesSubida; bloqueoHasta = t + 45; st.fixPR(); gob.cap = adapt.cap; return;
+        adapt.cap = capAntesSubida; fallosSubida++; bloqueoHasta = t + Math.min(600, 45 * 2 ** (fallosSubida - 1)); st.fixPR(); gob.cap = adapt.cap; return;   // 45 s, 90 s, 3 min… hasta 10 min
       }
       if (t - ultimaBajada < 1.8) return;                             // deja asentar el último cambio antes de medir de nuevo
       if (detalle.idx > 0) {                                           // primero se quita detalle lejano: es gratis de revertir y no realoca la pantalla
@@ -82,7 +82,7 @@ export async function setupPerf(ctx: GameContext): Promise<void> {
       if (anisoLimitado() && buenas >= 12 && t - anisoDesde > 20) {   // holgura sostenida: se devuelve el aniso 8x (si vuelve a fallar, no se reintenta)
         limitarAniso(16); gob.aniso = 8; anisoDesde = t + 1e6; buenas = 0; return;
       }
-      if (++buenas >= 4) {   // 4 s limpios seguidos antes de subir
+      if (++buenas >= 4 + Math.min(8, fallosSubida * 2)) {   // 4 s limpios seguidos antes de subir (más si ya falló antes)
         if (adapt.cap < adapt.max && t > bloqueoHasta) {   // primero píxeles (solo 12 %)
           capAntesSubida = adapt.cap; subidaDesde = t; buenas = 0;
           adapt.cap = Math.min(adapt.max, Math.round(adapt.cap * 1.12)); st.fixPR(); gob.cap = adapt.cap;
@@ -107,7 +107,7 @@ export async function setupPerf(ctx: GameContext): Promise<void> {
       intervalos.sort((a, b) => a - b);
       const med = intervalos[intervalos.length >> 1] || 0, p95 = intervalos[Math.floor(intervalos.length * 0.95)] || 0;
       const irregulares = intervalos.filter((v) => v > med * 1.4).length / Math.max(1, intervalos.length);
-      jitter = `${pantalla.hz} Hz · tope 60 · cuadro mediano ${med.toFixed(1)} ms · p95 ${p95.toFixed(1)} ms · irregulares ${(irregulares * 100).toFixed(0)} %\n`;
+      jitter = `${pantalla.hz} Hz · tope ${cadencia().fps} · cuadro mediano ${med.toFixed(1)} ms · p95 ${p95.toFixed(1)} ms · irregulares ${(irregulares * 100).toFixed(0)} %\n`;
     }
     intervalos.length = 0;
     if (box) box.style.whiteSpace = "pre";

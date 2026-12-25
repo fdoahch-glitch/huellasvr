@@ -1,4 +1,4 @@
-import { LoadAssetContainerAsync, Mesh, MeshoptCompression, PBRMaterial, Texture, type AbstractMesh } from "@babylonjs/core";
+import { LoadAssetContainerAsync, InstancedMesh, Mesh, MeshoptCompression, PBRMaterial, Texture, type AbstractMesh } from "@babylonjs/core";
 import { partirEnSectores } from "./sectores";
 import { configurarDetalle, registrarLod, reiniciarDetalle } from "../controls/detalle";
 import "@babylonjs/loaders/glTF";
@@ -137,6 +137,20 @@ export async function setupBlenderWorld(ctx: GameContext): Promise<void> {
     m.freezeWorldMatrix();
     m.doNotSyncBoundingInfo = true;
   }
+  // Las instancias (InstancedMesh) y los nodos padre del GLB también son fijos: congelarlos evita recalcular matrices y comprobar
+  // la cadena de padres de cada árbol, arbusto y roca en cada cuadro (en el celular el hilo de JavaScript es el cuello de botella).
+  // Se hace con todo el contenedor, así vale para los cinco mundos.
+  try {
+    let congeladas = 0;
+    for (const m of container.meshes as AbstractMesh[]) {
+      if (!(m instanceof InstancedMesh)) continue;
+      m.freezeWorldMatrix();
+      m.doNotSyncBoundingInfo = true;
+      congeladas++;
+    }
+    for (const n of container.transformNodes) n.freezeWorldMatrix();
+    console.info("matrices congeladas", congeladas, container.transformNodes.length);
+  } catch (e) { console.warn("congelar instancias", e); }
   if (arte) {
     try {
       const terreno = container.meshes.find((m): m is Mesh => m instanceof Mesh && /terreno/i.test(m.name) && m.getTotalVertices() > 0);

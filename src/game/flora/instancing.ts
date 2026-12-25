@@ -11,6 +11,7 @@ import {
   type UniformBuffer
 } from "@babylonjs/core";
 import type { GameContext } from "../context";
+import { hyp } from "../world/hyp";
 
 export function mulberry32(seed: number): () => number {
   let a = seed;
@@ -449,7 +450,7 @@ export class InstanceSystem {
       this.acc = 0;
       const p = ctx.playerPosition();
       for (const e of this.lod) {
-        const d = Math.hypot(e.x - p.x, e.z - p.z) - e.r;
+        const d = hyp(e.x - p.x, e.z - p.z) - e.r;
         const far = e.far ? d > e.D - 5 : d > e.D + 5;
         if (far === e.far) continue;
         e.far = far;

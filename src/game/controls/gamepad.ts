@@ -3,6 +3,7 @@ import type { GameContext } from "../context";
 import { getGuard } from "./guard";
 import { cycleWalkLevel, reportMove } from "./gait";
 import { emitDinoTap, eyePos, forward3, forwardFlat, getState, hideWelcome, isVisorActive, pickDino, showToast } from "./state";
+import { hyp } from "../world/hyp";
 
 /**
  * Mandos: Xbox, PlayStation, Switch, PC / Bluetooth genéricos y controles remotos de visor VR (todos llegan por la Gamepad API,
@@ -28,7 +29,7 @@ const LOOK_PITCH = 2.0;
 
 /** Zona muerta radial + reescalado: sin salto al salir de ella y sin deriva de sticks gastados. */
 function radial(x: number, y: number, out: [number, number]): [number, number] {
-  const m = Math.hypot(x, y);
+  const m = hyp(x, y);
   if (m < DEAD) { out[0] = 0; out[1] = 0; return out; }
   const k = Math.min(1, (m - DEAD) / (1 - DEAD)) / m;
   out[0] = x * k; out[1] = y * k;
@@ -237,7 +238,7 @@ export async function setupGamepad(ctx: GameContext): Promise<void> {
 
     /* ---- Caminar: analógico, con aceleración y freno suaves ---- */
     let mx = R.lx + R.dx, my = R.ly + R.dy;   // y hacia abajo = atrás
-    const mm = Math.hypot(mx, my);
+    const mm = hyp(mx, my);
     if (mm > 1) { mx /= mm; my /= mm; }
     const sp = WALK * (1 + (RUN - 1) * R.run);
     const wantF = -my * sp * (my > 0 ? 0.7 : 1), wantR = mx * sp * 0.85;
@@ -249,7 +250,7 @@ export async function setupGamepad(ctx: GameContext): Promise<void> {
       forwardFlat(ctx, fw);
       const p = ctx.rig.position;
       const q = guard.resolve(p.x + (fw.x * vF - fw.z * vR) * t, p.z + (fw.z * vF + fw.x * vR) * t, p.x, p.z);
-      const moved = Math.hypot(q[0] - p.x, q[1] - p.z);
+      const moved = hyp(q[0] - p.x, q[1] - p.z);
       reportMove(ctx, moved);
       p.x = q[0]; p.z = q[1];
       if (moved > 0) lastPadMove = performance.now();

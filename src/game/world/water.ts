@@ -2,6 +2,7 @@ import { Mesh, PBRMaterial, Texture, TransformNode, Vector3 } from "@babylonjs/c
 import type { Color3 } from "@babylonjs/core";
 import type { GameContext } from "../context";
 import { buildMesh, canvasTexture, linear, mulberry32, newCanvas, polyOffset, unlitMaterial, litMaterial, usaMundoBlender } from "./util";
+import { hyp } from "./hyp";
 
 interface WRiver { pts: Vector3[]; w: number }
 interface WLagoon { x: number; z: number; rx: number; rz: number; rot?: number; y?: number; y0?: number }
@@ -67,8 +68,8 @@ export function setupWaterData(ctx: GameContext): void {
   const W = waterData(ctx);
   ctx.water.distTo = (x, z) => {
     let best = 1e9;
-    for (const r of W.rivers) for (const p of r.pts) { const d = Math.hypot(x - p.x, z - p.z) - r.w * 0.6; if (d < best) best = d; }
-    for (const l of W.lagoons) { const d = (Math.hypot((x - l.x) / l.rx, (z - l.z) / l.rz) - 1) * Math.min(l.rx, l.rz); if (d < best) best = d; }
+    for (const r of W.rivers) for (const p of r.pts) { const d = hyp(x - p.x, z - p.z) - r.w * 0.6; if (d < best) best = d; }
+    for (const l of W.lagoons) { const d = (hyp((x - l.x) / l.rx, (z - l.z) / l.rz) - 1) * Math.min(l.rx, l.rz); if (d < best) best = d; }
     return best;
   };
   ctx.onDispose(() => { cache = new WeakMap(); });
@@ -86,7 +87,7 @@ function ribbon(scene: GameContext["scene"], pts: Vector3[], width: number, y: n
     const p = pts[i], a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)];
     if (i) dist += Vector3.Distance(p, pts[i - 1]);
     let tx = b.x - a.x, tz = b.z - a.z;
-    const l = Math.hypot(tx, tz) || 1;
+    const l = hyp(tx, tz) || 1;
     tx /= l; tz /= l;
     const w = width * (1 + 0.16 * Math.sin(i * 0.45 + seed)) * 0.5;
     L.push([p.x - tz * w, p.z + tx * w, p.x + tz * w, p.z - tx * w]);

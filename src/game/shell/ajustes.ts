@@ -36,12 +36,12 @@ export function medirRefresco(): Promise<number> {
 }
 
 /**
- * Cuántos cuadros de pantalla (vsync) pasan entre un dibujo y el siguiente para llegar a `fps`.
- * 60 Hz y 90 Hz con tope 60 → 1 (sin freno: dibujar a 90 es mejor que alternar 90/45); 120 Hz → 2; 144 Hz → 2 (72 fps).
+ * Cadencia del dibujo: SIEMPRE el tope pedido (60 por defecto), también en pantallas de 90/120/144 Hz (decisión del dueño del proyecto).
+ * En 90 Hz el navegador no reparte 60 parejos; por eso la app Android pide al sistema el modo de 60 Hz (MainActivity.fijarPantalla60Hz).
  */
-export function cuadrosPorDibujo(fps: number): number {
-  if (fps <= 0) return 1;
-  return Math.max(1, Math.floor(pantalla.hz / fps + 0.12));
+export function cadencia(): { fps: number; paso: number } {
+  const fps = fpsMaximo();
+  return { fps, paso: 1000 / fps };
 }
 
 export const esCelular = (): boolean => /Android|iPhone|iPad|Mobi/i.test(navigator.userAgent);

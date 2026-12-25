@@ -3,6 +3,7 @@ import type { GameContext, Hotspot, TimeOfDay } from "../context";
 import { setTimeOfDay, toggleRain } from "../atmosphere";
 import { eyePos, forward3, getState } from "./state";
 import { iniciarPruebaVisor, pruebaVisor } from "../shell/visorPerf";
+import { hyp } from "../world/hyp";
 
 /** Mirar hacia abajo muestra «Volver al inicio», la hora del día (amanecer, día, atardecer, noche) y lluvia sí/no.
  *  Pantalla normal: panel HTML abajo. Modo visor (pantalla partida): panel 3D a los pies, activado con mirada fija. */
@@ -116,7 +117,7 @@ export async function setupLookDown(ctx: GameContext): Promise<void> {
   ctx.onFrame(() => {
     eyePos(ctx, o);
     forward3(ctx, f);
-    if (!shown && Math.hypot(f.x, f.z) > 0.15) { lastFx = f.x; lastFz = f.z; }
+    if (!shown && hyp(f.x, f.z) > 0.15) { lastFx = f.x; lastFz = f.z; }
     const down = shown ? f.y < HIDE_Y : f.y < SHOW_Y;
     if (down !== shown) {
       shown = down;
@@ -125,8 +126,8 @@ export async function setupLookDown(ctx: GameContext): Promise<void> {
         for (const b of btns3) paint3(b);
         // ancla el panel 3D en el suelo delante de la mirada, de cara al jugador
         // mirando casi vertical la parte horizontal es ~0: se usa la última dirección válida
-        if (Math.hypot(f.x, f.z) > 0.15) { lastFx = f.x; lastFz = f.z; }
-        const fx = lastFx, fz = lastFz, l = Math.hypot(fx, fz) || 1;
+        if (hyp(f.x, f.z) > 0.15) { lastFx = f.x; lastFz = f.z; }
+        const fx = lastFx, fz = lastFz, l = hyp(fx, fz) || 1;
         at.set(o.x + (fx / l) * 0.6, o.y - 0.8, o.z + (fz / l) * 0.6);
         root.position.copyFrom(at);
         // panel tumbado en el suelo y inclinado hacia el jugador: el texto se lee derecho mirando hacia abajo

@@ -1,7 +1,7 @@
 declare const __BUILD__: number;
 import { abrirPanelRendimiento, perfState } from "./shell/perfReport";
 import { irARemotoSiCorresponde } from "./shell/update";
-import { fpsMaximo, medirRefresco } from "./shell/ajustes";
+import { cadencia, medirRefresco } from "./shell/ajustes";
 import { medidorDe } from "./shell/instrument";
 import "./shell/ui.css";
 import "./shell/hub.css";
@@ -96,7 +96,7 @@ async function boot(): Promise<void> {
       // Tope duro: nunca más de 60 cuadros por segundo (ni 90 ni 120 ni 144), sea cual sea el refresco de la pantalla.
       // Solo la prueba de rendimiento (perfState.sinTope, unos segundos) lo quita para poder medir el costo real.
       if (!perfState.sinTope) {
-        const paso = 1000 / fpsMaximo(), t = performance.now();
+        const paso = cadencia().paso, t = performance.now();
         if (t - ultimo < paso - 0.5) return;
         ultimo = t - ultimo > paso * 2 ? t : ultimo + paso;   // arrastra el sobrante: promedio de 60 exactos
       }
