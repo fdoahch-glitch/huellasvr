@@ -3,6 +3,7 @@ import type { GameContext } from "../context";
 import { getGuard } from "./guard";
 import { reportMove } from "./gait";
 import { eyePos, forward3, getState, groundHit, hideWelcome, pickDino } from "./state";
+import { hyp } from "../world/hyp";
 
 const TAP_PX = 12;
 const WALK_SPEED = 2.5;   // m/s: paso de caminata tranquila; se acelera y frena suavemente
@@ -74,7 +75,7 @@ export async function setupLocomotion(ctx: GameContext): Promise<void> {
   const onUp = (e: PointerEvent): void => {
     const s = dn; dn = null;
     if (!s || s.id !== e.pointerId || hub || st.stereo || !nav.enabled) return;
-    if (Math.hypot(e.clientX - s.x, e.clientY - s.y) > TAP_PX) return;
+    if (hyp(e.clientX - s.x, e.clientY - s.y) > TAP_PX) return;
     rayAt(e.clientX, e.clientY);
     if (pickDino(ctx, o, d)) return;   // tocar un dinosaurio abre su ficha, no camina
     const g = groundHit(ctx, o, d, 0.3, true);
@@ -95,7 +96,7 @@ export async function setupLocomotion(ctx: GameContext): Promise<void> {
 
     if (target) {
       const p = ctx.rig.position;
-      const dx = target.x - p.x, dz = target.z - p.z, dist = Math.hypot(dx, dz);
+      const dx = target.x - p.x, dz = target.z - p.z, dist = hyp(dx, dz);
       speed += (WALK_SPEED - speed) * Math.min(1, dt * 2.5);
       if (dist < 0.05) { target = null; walking = false; }
       else {
@@ -103,7 +104,7 @@ export async function setupLocomotion(ctx: GameContext): Promise<void> {
         const v = Math.min(speed, Math.max(0.3, dist * 2));
         const step = Math.min(dist, v * dt);
         const q = guard.resolve(p.x + (dx / dist) * step, p.z + (dz / dist) * step, p.x, p.z);
-        const moved = Math.hypot(q[0] - p.x, q[1] - p.z);
+        const moved = hyp(q[0] - p.x, q[1] - p.z);
         p.x = q[0]; p.z = q[1];
         reportMove(ctx, moved);
         if (moved < step * 0.15) { target = null; walking = false; speed = 0; }   // bloqueado

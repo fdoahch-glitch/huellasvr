@@ -1,6 +1,7 @@
 import type { DinoAgent, GameContext } from "../context";
 import { loadSamples, loopSource, pick, playClip } from "./samples";
 import { atmosState, type AmbientProfile, type AudioState } from "./state";
+import { hyp } from "../world/hyp";
 
 /** Un paisaje sonoro distinto por mundo (solo mezcla de grabaciones reales: nada se sintetiza por código). */
 const PROFILES: Record<string, AmbientProfile> = {
@@ -143,7 +144,7 @@ export function initAudio(ctx: GameContext): void {
         const near: { d: DinoAgent; dist: number }[] = [];
         for (const d of ctx.dinos) {
           if (d.ready === false || d.length < 4) continue;
-          const dist = Math.hypot(d.x - p.x, d.z - p.z);
+          const dist = hyp(d.x - p.x, d.z - p.z);
           if (dist < breathReach(d.length)) near.push({ d, dist });
         }
         near.sort((a, b) => a.dist - b.dist);

@@ -3,9 +3,11 @@ import type { DinoAgent, GameContext } from "../context";
 import { buildDinoList, realMode } from "../config";
 import { createInfoCard } from "./card";
 import { Dino, View, type DinoSys } from "./dino";
-import { createFx } from "./fx";
+import { createFx, type Fx } from "./fx";
 import { createHerd, herdWater } from "./herd";
 import { getGuard } from "../controls/guard";
+import { atmosState } from "../atmosphere/state";
+import { hyp } from "../world/hyp";
 
 export { createPanel, stonePlate } from "./panel";
 export type { Panel, PanelOpts } from "./panel";
@@ -13,6 +15,7 @@ export { setupShowcase } from "./showcase";
 export type { ShowcaseHandle, ShowcaseOpts } from "./showcase";
 
 const systems = new WeakMap<GameContext, Dino[]>();
+const fxs = new WeakMap<GameContext, Fx>();
 
 function dinoHome(d: { x: number; z: number }): { x: number; z: number } {
   return { x: d.x, z: d.z };
@@ -21,7 +24,7 @@ function dinoHome(d: { x: number; z: number }): { x: number; z: number } {
 /** Dirección del sol (hacia donde caen las sombras) y cuánto se desplaza la sombra fantasma. */
 function sunShadow(pos: string): { x: number; z: number; k: number } {
   const a = pos.trim().split(/\s+/).map(Number);
-  const l = Math.hypot(a[0] || 0, a[2] || 0) || 1;
+  const l = hyp(a[0] || 0, a[2] || 0) || 1;
   return { x: -(a[0] || 0) / l, z: -(a[2] || 0) / l, k: Math.min(1.2, l / Math.max(6, a[1] || 0)) };
 }
 
@@ -61,6 +64,7 @@ export async function setupDinos(ctx: GameContext): Promise<void> {
   const params = new URLSearchParams(location.search);
   let loaded = 0;
   const fx = createFx(ctx);
+  fxs.set(ctx, fx);
   const view = new View(ctx);
   let card!: ReturnType<typeof createInfoCard>;
   const sys: DinoSys = {
@@ -91,12 +95,12 @@ export async function setupDinos(ctx: GameContext): Promise<void> {
     cool -= dt;
     const px = ctx.rig.position.x, pz = ctx.rig.position.z;
     let n = 0;
-    for (const d of dinos) if (d.ready && Math.hypot(d.x - px, d.z - pz) < 7 + d.length * 0.5) n++;
+    for (const d of dinos) if (d.ready && hyp(d.x - px, d.z - pz) < 7 + d.length * 0.5) n++;
     crowdT = n >= 3 ? crowdT + dt : Math.max(0, crowdT - dt * 2);
     if (crowdT > 14 && cool <= 0) {
       crowdT = 0;
       cool = 70;
-      for (const d of dinos) if (d.ready && Math.hypot(d.x - px, d.z - pz) < 45) d.stampede(px, pz);
+      for (const d of dinos) if (d.ready && hyp(d.x - px, d.z - pz) < 45) d.stampede(px, pz);
     }
   });
 
@@ -156,6 +160,9 @@ export async function setupDinos(ctx: GameContext): Promise<void> {
 export async function warmUp(ctx: GameContext): Promise<void> {
   const dinos = systems.get(ctx) ?? [];
   const sc = ctx.scene;
+  atmosState(ctx).prepararMateriales?.();   // los shaders se compilan ya con el estado final de los materiales
+  const fx = fxs.get(ctx);
+  fx?.warm(true);
   for (const d of dinos) d.warmShow(true);
   const forzadas = sc.meshes.filter((m) => !m.alwaysSelectAsActiveMesh);
   for (const m of forzadas) m.alwaysSelectAsActiveMesh = true;
@@ -170,6 +177,7 @@ export async function warmUp(ctx: GameContext): Promise<void> {
   } finally {
     for (const m of forzadas) m.alwaysSelectAsActiveMesh = false;
     for (const d of dinos) d.warmShow(false);
+    fx?.warm(false);
   }
 }
 
@@ -214,7 +222,7 @@ function keepCameraOut(ctx: GameContext, dinos: Dino[], dt: number): void {
   for (const d of dinos) {
     const push = d.pushOut(p.x, ey, p.z, CAMARA_HOLGURA);
     if (!push) continue;
-    const len = Math.hypot(push[0], push[1]);
+    const len = hyp(push[0], push[1]);
     const k = len > 0.35 ? 1 : Math.min(1, dt * 14);
     const q = getGuard(ctx).resolve(p.x + push[0] * k, p.z + push[1] * k, p.x, p.z);
     p.x = q[0];

@@ -3,6 +3,7 @@ import type { GameContext } from "../context";
 import { getGuard } from "./guard";
 import { cycleWalkLevel, reportMove } from "./gait";
 import { forwardFlat, hideWelcome, isTyping } from "./state";
+import { hyp } from "../world/hyp";
 
 /** keywalk: WASD / flechas caminan hacia donde mira la cámara, con colisiones. */
 export async function setupKeyboard(ctx: GameContext): Promise<void> {
@@ -26,10 +27,10 @@ export async function setupKeyboard(ctx: GameContext): Promise<void> {
     const r = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0);
     if (!f && !r) return;
     forwardFlat(ctx, fw);
-    const sp = ((k.ShiftLeft || k.ShiftRight ? 4.2 : 2.3) * Math.min(dt, 0.1)) / Math.hypot(f, r);
+    const sp = ((k.ShiftLeft || k.ShiftRight ? 4.2 : 2.3) * Math.min(dt, 0.1)) / hyp(f, r);
     const p = ctx.rig.position;
     const q = guard.resolve(p.x + (fw.x * f - fw.z * r) * sp, p.z + (fw.z * f + fw.x * r) * sp, p.x, p.z);
-    reportMove(ctx, Math.hypot(q[0] - p.x, q[1] - p.z));
+    reportMove(ctx, hyp(q[0] - p.x, q[1] - p.z));
     p.x = q[0]; p.z = q[1];
     hideWelcome(ctx);
   });

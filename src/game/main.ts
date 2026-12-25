@@ -1,7 +1,7 @@
 declare const __BUILD__: number;
 import { abrirPanelRendimiento, perfState } from "./shell/perfReport";
 import { irARemotoSiCorresponde } from "./shell/update";
-import { fpsMaximo, medirRefresco } from "./shell/ajustes";
+import { cadencia, medirRefresco, pantalla } from "./shell/ajustes";
 import { medidorDe } from "./shell/instrument";
 import "./shell/ui.css";
 import "./shell/hub.css";
@@ -93,12 +93,13 @@ async function boot(): Promise<void> {
     if (bucle) return;
     bucle = true;
     ctx.engine.runRenderLoop(() => {
-      // Tope duro: nunca más de 60 cuadros por segundo (ni 90 ni 120 ni 144), sea cual sea el refresco de la pantalla.
+      // Tope de 60 cuadros por segundo con ritmo PAREJO: se dibuja cada k vsync, siendo k un divisor exacto del refresco de la pantalla
+      // (60 Hz → 60, 120 Hz → 60, 90 Hz → 45 parejos, 144 Hz → 48). Dibujar «a 60» en una pantalla de 90 Hz alterna 11 y 22 ms y se ve a tirones.
       // Solo la prueba de rendimiento (perfState.sinTope, unos segundos) lo quita para poder medir el costo real.
       if (!perfState.sinTope) {
-        const paso = 1000 / fpsMaximo(), t = performance.now();
-        if (t - ultimo < paso - 0.5) return;
-        ultimo = t - ultimo > paso * 2 ? t : ultimo + paso;   // arrastra el sobrante: promedio de 60 exactos
+        const c = cadencia(), t = performance.now(), vsync = 1000 / Math.max(24, pantalla.hz);
+        if (t - ultimo < c.paso - vsync * 0.5) return;   // aún no toca: medio vsync de tolerancia absorbe el ruido del reloj
+        ultimo = t;
       }
       ctx.scene.render();
     });

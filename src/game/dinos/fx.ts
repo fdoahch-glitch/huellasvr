@@ -21,6 +21,8 @@ export interface Fx {
   contactSource(): Mesh;
   dust(x: number, y: number, z: number, s: number): void;
   print(x: number, y: number, z: number, ang: number, s: number): void;
+  /** Precalentamiento: deja visibles huellas y polvo (casi transparentes) para compilar sus shaders durante la carga, no en pleno juego. */
+  warm(on: boolean): void;
 }
 
 function canvasTex(scene: Scene, name: string, size: number, draw: (g: CanvasRenderingContext2D) => void): DynamicTexture {
@@ -94,7 +96,8 @@ export function createFx(ctx: GameContext): Fx {
       return (contactSrc = m);
     },
     dust() { /* se reemplaza abajo */ },
-    print() { /* se reemplaza abajo */ }
+    print() { /* se reemplaza abajo */ },
+    warm() { /* se reemplaza abajo */ }
   };
 
   if (ctx.world.hub) return fx;
@@ -129,11 +132,23 @@ export function createFx(ctx: GameContext): Fx {
   const prints: { m: Mesh | null; t: number; life: number }[] = [];
   for (let i = 0; i < NPRINT; i++) prints.push({ m: null, t: 99, life: 25 });
   let di = 0, pi = 0;
-  // Una sola geometría de plano para las 70 huellas (clon = misma geometría): antes cada huella nueva creaba y subía su propio buffer en pleno juego.
+  // Una sola geometría de plano para las 70 huellas (clon = misma geometría). Los 70 clones se crean AQUÍ, durante la carga:
+  // antes cada huella nueva clonaba la malla en pleno juego (≈2 ms en este equipo, más en el celular) y su shader (con escala
+  // no uniforme y transparencia) se compilaba al caer la primera huella: un tirón de 100 ms o más en la GPU del celular.
   const planoBase = MeshBuilder.CreatePlane("fx:printBase", { size: 1 }, scene);
   planoBase.setEnabled(false);
   planoBase.isPickable = false;
   disposables.push(planoBase);
+  for (let i = 0; i < NPRINT; i++) {
+    const m = planoBase.clone("fx:print");
+    m.material = pmat;
+    m.isPickable = false;
+    m.rotation.x = -Math.PI / 2;
+    m.scaling.set(0.5, 0.58, 1);   // escala no uniforme igual que en juego: mismo shader que se compilará en juego
+    m.setEnabled(false);
+    prints[i].m = m;
+    disposables.push(m);
+  }
 
   fx.dust = (x, y, z, s) => {
     const p = dust[di++ % NDUST];
@@ -145,22 +160,22 @@ export function createFx(ctx: GameContext): Fx {
     p.s.isVisible = true;
   };
   fx.print = (x, y, z, ang, s) => {
-    const p = prints[pi++ % NPRINT];
-    if (!p.m) {
-      const m = planoBase.clone("fx:print");
-      m.setEnabled(true);
-      m.material = pmat;
-      m.isPickable = false;
-      m.rotation.x = -Math.PI / 2;
-      p.m = m;
-      disposables.push(m);
-    }
-    p.m.position.set(x, y + 0.04, z);
-    p.m.rotation.y = ang + Math.PI;
-    p.m.scaling.set(s, s * 1.15, 1);
-    p.m.visibility = 0.7;
-    p.m.setEnabled(true);
+    const p = prints[pi++ % NPRINT], m = p.m as Mesh;
+    m.position.set(x, y + 0.04, z);
+    m.rotation.y = ang + Math.PI;
+    m.scaling.set(s, s * 1.15, 1);
+    m.visibility = 0.7;
+    m.setEnabled(true);
     p.t = 0;
+  };
+  fx.warm = (on) => {
+    for (const p of prints) {
+      const m = p.m as Mesh;
+      m.alwaysSelectAsActiveMesh = on;
+      if (on) { m.position.set(0, -50, 0); m.visibility = 0.01; m.setEnabled(true); } else if (p.t >= p.life) m.setEnabled(false);
+    }
+    const d = dust[0];
+    d.s.position.set(0, -50, 0); d.s.size = 0.1; d.s.color.set(1, 1, 1, 0.01); d.s.isVisible = on;
   };
 
   ctx.onFrame((dt) => {

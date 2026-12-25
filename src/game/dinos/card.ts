@@ -3,6 +3,7 @@ import type { DinoAgent, GameContext, InfoCardApi } from "../context";
 import { createPanel, type Panel } from "./panel";
 import { CARD_ASPECT } from "./info";
 import { getState } from "../controls/state";
+import { hyp } from "../world/hyp";
 
 const GROUP = 3; // grupo de render aparte: se dibuja encima de todo (como depthTest=false en el original)
 
@@ -42,7 +43,7 @@ export function createInfoCard(ctx: GameContext, onClose: (d: DinoAgent) => void
     },
     show(d, sizeMax) {
       const cp0 = ctx.camera.globalPosition, dp0 = d.root.position;
-      if (Math.hypot(dp0.x - cp0.x, dp0.z - cp0.z) - sizeMax * 0.5 < CARD_OPEN_MIN) return false;
+      if (hyp(dp0.x - cp0.x, dp0.z - cp0.z) - sizeMax * 0.5 < CARD_OPEN_MIN) return false;
       if (dino && dino !== d) onClose(dino);
       curSize = sizeMax;
       dino = d;
@@ -59,9 +60,9 @@ export function createInfoCard(ctx: GameContext, onClose: (d: DinoAgent) => void
       const m = mesh as Mesh;
       // ficha pequeña, abajo y al centro de la vista: el dinosaurio y el entorno siguen a la vista
       const cam = ctx.camera, cp = cam.globalPosition, dp = d.root.position;
-      const dist = Math.hypot(dp.x - cp.x, dp.z - cp.z) || 1;
+      const dist = hyp(dp.x - cp.x, dp.z - cp.z) || 1;
       const fw = cam.getForwardRay(1).direction;
-      const fl = Math.hypot(fw.x, fw.z) || 1;
+      const fl = hyp(fw.x, fw.z) || 1;
       const fx = fw.x / fl, fz = fw.z / fl; // adelante de la cámara (horizontal)
       const stereo = getState(ctx).stereo;
       const cd = Math.min(2.4, Math.max(1.6, dist - sizeMax * 0.35 - 0.5));
@@ -96,7 +97,7 @@ export function createInfoCard(ctx: GameContext, onClose: (d: DinoAgent) => void
   ctx.onFrame(() => {
     if (!dino || !mesh || !mesh.isEnabled()) return;
     const cp = ctx.camera.globalPosition, dp = dino.root.position;
-        if (Math.hypot(dp.x - cp.x, dp.z - cp.z) - curSize * 0.5 < CARD_CLOSE_NEAR) card.close();
+        if (hyp(dp.x - cp.x, dp.z - cp.z) - curSize * 0.5 < CARD_CLOSE_NEAR) card.close();
   });
 
   // un toque sobre la ficha la cierra

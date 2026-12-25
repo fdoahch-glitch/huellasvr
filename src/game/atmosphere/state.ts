@@ -60,6 +60,8 @@ export interface AtmosState {
   postApply: (() => void) | null;
   /** Modo ligero del filtro final (sin multimuestreo): último recurso del gobernador de rendimiento. */
   postLite: ((on: boolean) => void) | null;
+  /** Deja los materiales en su estado final (sin tonemapping los sin luz, con sombra los que la reciben) ANTES del precalentamiento: si cambian después, el shader se recompila en pleno juego. */
+  prepararMateriales: (() => void) | null;
   /** Exposicion base (ACES) sobre la que daynight aplica el oscurecimiento por lluvia. */
   exposure: number;
 }
@@ -79,6 +81,7 @@ export function atmosState(ctx: GameContext): AtmosState {
       postUser: true,
       postApply: null,
       postLite: null,
+      prepararMateriales: null,
           exposure: 0.6  // bajo por defecto para equipos bajos; sube a 1 con ?exposure=1 si quieres
     };
     s.noTone.toneMappingEnabled = false;

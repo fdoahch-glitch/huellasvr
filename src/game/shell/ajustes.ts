@@ -36,12 +36,21 @@ export function medirRefresco(): Promise<number> {
 }
 
 /**
- * Cuántos cuadros de pantalla (vsync) pasan entre un dibujo y el siguiente para llegar a `fps`.
- * 60 Hz y 90 Hz con tope 60 → 1 (sin freno: dibujar a 90 es mejor que alternar 90/45); 120 Hz → 2; 144 Hz → 2 (72 fps).
+ * Cuántos cuadros de pantalla (vsync) pasan entre un dibujo y el siguiente para llegar a `fps` SIN irregularidad.
+ * Solo sirven los divisores exactos del refresco: en una pantalla de 90 Hz, dibujar «a 60» alterna cuadros de 11 y de 22 ms
+ * (se ve a tirones aunque el promedio diga 60); lo parejo es 90 (cada vsync) o 45 (cada 2). En 60 y 120 Hz, 60 fps es exacto.
+ * Se redondea hacia arriba: nunca se dibuja más rápido que el tope pedido (salvo hasta un 25 % por encima en pantallas de 72 Hz).
  */
-export function cuadrosPorDibujo(fps: number): number {
+export function cuadrosPorDibujo(fps: number, hz: number = pantalla.hz): number {
   if (fps <= 0) return 1;
-  return Math.max(1, Math.floor(pantalla.hz / fps + 0.12));
+  return Math.max(1, Math.ceil(hz / fps - 0.25));
+}
+
+/** Cadencia efectiva del dibujo: cada cuántos vsync se dibuja y a cuántos cuadros por segundo eso equivale. */
+export function cadencia(): { k: number; fps: number; paso: number } {
+  const k = cuadrosPorDibujo(fpsMaximo());
+  const vsync = 1000 / Math.max(24, pantalla.hz);
+  return { k, fps: pantalla.hz / k, paso: k * vsync };
 }
 
 export const esCelular = (): boolean => /Android|iPhone|iPad|Mobi/i.test(navigator.userAgent);

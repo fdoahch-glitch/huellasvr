@@ -8,6 +8,7 @@ import { GAIT, type HerdState, type HerdWater } from "./herd";
 import { Animator, applyClip, instantiate, loadSpecies, measure, type Model } from "./models";
 import { createPanel, type Panel } from "./panel";
 import { Life } from "./life";
+import { hyp } from "../world/hyp";
 
 /** Cámara y pirámide de visión, calculadas una vez por cuadro. */
 export class View {
@@ -26,7 +27,7 @@ export class View {
     this.x = p.x;
     this.z = p.z;
     const d = cam.getForwardRay(1).direction;
-    const l = Math.hypot(d.x, d.z) || 1;
+    const l = hyp(d.x, d.z) || 1;
     this.fx = d.x / l;
     this.fz = d.z / l;
     Frustum.GetPlanesToRef(cam.getTransformationMatrix(), this.planes);
@@ -358,7 +359,7 @@ export class Dino implements DinoAgent {
     const sys = this.sys, ctx = sys.ctx, o = this.root.position, V = sys.view, L = this.length;
     this.tt += t;
     {
-      const dx = o.x - V.x, dz = o.z - V.z, dd = Math.hypot(dx, dz), behind = dx * V.fx + dz * V.fz < -L * 0.7;
+      const dx = o.x - V.x, dz = o.z - V.z, dd = hyp(dx, dz), behind = dx * V.fx + dz * V.fz < -L * 0.7;
       const pad = L * 0.5;
       if (this.low && (this.lodN = (this.lodN + 1) % 8) === 0) {
         this.setLod(this.state === "look" ? false : this.isLow ? dd > LOD_VUELVE + pad : dd > LOD_BAJA + pad);
@@ -390,7 +391,7 @@ export class Dino implements DinoAgent {
     if (this.gcontact) this.gcontact.rotation.y = this.heading;
 
     {
-      const mdx = o.x - this.lpx, mdz = o.z - this.lpz, md = Math.hypot(mdx, mdz);
+      const mdx = o.x - this.lpx, mdz = o.z - this.lpz, md = hyp(mdx, mdz);
       this.lpx = o.x;
       this.lpz = o.z;
       if (sys.fx.ready && md > 0.002 && md < 2) {
@@ -405,13 +406,13 @@ export class Dino implements DinoAgent {
         this.sacc += md;
         if (L >= 1.5 && this.sacc > Math.max(0.8, L * (this.running ? 0.5 : 0.36))) {
           this.sacc = 0;
-          dinoStep(ctx, o.x, gy, o.z, L, this.running, Math.hypot(o.x - V.x, o.z - V.z));
+          dinoStep(ctx, o.x, gy, o.z, L, this.running, hyp(o.x - V.x, o.z - V.z));
         }
         if (L >= 1.5 && this.dacc > Math.max(0.9, L * 0.4) && (this.running || Math.random() < 0.35)) {
           this.dacc = 0;
           sys.fx.dust(o.x, gy, o.z, Math.max(0.5, L * 0.16));
           // Háptica: un golpe corto en el celular cuando un dinosaurio grande pisa cerca (solo Android; no hace nada en otros).
-          if (L >= 8 && Math.hypot(o.x - V.x, o.z - V.z) < 14 && now() - ultimaVibra > 450) { ultimaVibra = now(); try { navigator.vibrate?.(Math.min(40, 12 + L)); } catch { /* sin vibración */ } }
+          if (L >= 8 && hyp(o.x - V.x, o.z - V.z) < 14 && now() - ultimaVibra > 450) { ultimaVibra = now(); try { navigator.vibrate?.(Math.min(40, 12 + L)); } catch { /* sin vibración */ } }
         }
       }
     }
@@ -457,7 +458,7 @@ export class Dino implements DinoAgent {
               this.tx = W.x - fdz * lat + fdx * al;
               this.tz = W.z + fdx * lat + fdz * al;
             }
-            this.running = Math.hypot(o.x - this.tx, o.z - this.tz) > 14 && (!!d.young || L < 8 || Math.random() < 0.4);
+            this.running = hyp(o.x - this.tx, o.z - this.tz) > 14 && (!!d.young || L < 8 || Math.random() < 0.4);
           } else if (HS.mode === "drink" || (HS.mode === "rest" && (id * 7 + HS.stamp) % 3 !== 0)) {
             this.goal = "rest";
             this.tx = o.x;
@@ -480,7 +481,7 @@ export class Dino implements DinoAgent {
         this.anim(this.running ? "Run" : "Walk");
       }
     } else if (this.state === "walk") {
-      const dx = this.tx - o.x, dz = this.tz - o.z, dist = Math.hypot(dx, dz);
+      const dx = this.tx - o.x, dz = this.tz - o.z, dist = hyp(dx, dz);
       if (dist < 0.25 || (this.goal === "drink" && dist < 0.9)) {
         if (this.goal === "drink") {
           this.state = "drink";
@@ -502,8 +503,8 @@ export class Dino implements DinoAgent {
         const ts = this.angDiff < 0.6 ? 1 : 0.45;
         const speed = nat * ts;
         const nx = o.x + Math.sin(this.heading) * speed * t, nz = o.z + Math.cos(this.heading) * speed * t, lim = L * 0.5 + 1.3;
-        const dn = Math.hypot(nx - rp.x, nz - rp.z);
-        if (dn < lim && dn < Math.hypot(o.x - rp.x, o.z - rp.z)) {
+        const dn = hyp(nx - rp.x, nz - rp.z);
+        if (dn < lim && dn < hyp(o.x - rp.x, o.z - rp.z)) {
           // no se mete en el jugador
           this.state = "idle";
           this.timer = 2 + Math.random() * 3;
@@ -558,7 +559,7 @@ export class Dino implements DinoAgent {
     if (!this.ready || this.state === "look") return;
     const ctx = this.sys.ctx, o = this.root.position;
     let dx = o.x - px, dz = o.z - pz;
-    const l = Math.hypot(dx, dz) || 1;
+    const l = hyp(dx, dz) || 1;
     dx /= l; dz /= l;
     const a = (Math.random() - 0.5) * 0.9, c = Math.cos(a), s = Math.sin(a), run = 26 + Math.random() * 16;
     let tx = o.x + (dx * c - dz * s) * run, tz = o.z + (dx * s + dz * c) * run;

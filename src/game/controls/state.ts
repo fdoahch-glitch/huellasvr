@@ -1,5 +1,6 @@
 import { Quaternion, Vector3 } from "@babylonjs/core";
 import type { DinoAgent, GameContext } from "../context";
+import { hyp } from "../world/hyp";
 
 export interface GroundHit { x: number; y: number; z: number; t: number }
 
@@ -91,7 +92,7 @@ export function groundHit(ctx: GameContext, o: Vector3, d: Vector3, t0 = 1.2, cl
     let x = o.x + d.x * tm, z = o.z + d.z * tm;
     if (T) { if (!ctx.terrain.walkOK(x, z)) return null; }
     else {
-      const r = Math.hypot(x, z);
+      const r = hyp(x, z);
       if (r > WORLD_RADIUS) { if (!clampEdge) return null; x *= WORLD_RADIUS / r; z *= WORLD_RADIUS / r; }
     }
     return { x, y: gy(x, z), z, t: tm };
