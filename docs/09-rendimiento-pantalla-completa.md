@@ -60,3 +60,21 @@ Medido con Chromium + SwiftShader emulando un Android (UA de celular), por lo qu
 Descartado con medición: el mapa de sombras (8-11 mil triángulos y 27-31 llamadas al redibujar, ≈1 ms de JS), el CSS de piedra (las texturas SVG se rasterizan una vez; no hay animaciones sobre el lienzo) y el agua nueva (una malla por cauce con material sin luz, 2 desplazamientos de UV por cuadro).
 
 Pendiente (no incluido): el hilo de JavaScript sigue gastando ≈4-6 ms por cuadro en este contenedor, de los cuales ≈2 ms son que Babylon recorre ~1 200-1 500 mallas por cuadro. Reducirlo exige fusionar mallas estáticas (regenerar los GLB en Blender).
+
+## Técnicas gráficas: estado, costo y decisión (PR de bloom)
+
+Costo estimado en el visor (Mali-G68, objetivo 16,6 ms). «Ya está» = existía antes de este cambio; todo lo que existe pasa por `setupBlenderWorld`/`setupRealism`, o sea vale para los 5 mundos.
+
+| Técnica | Estado | Costo en visor | Decisión |
+|---|---|---|---|
+| Color grading | Ya está: ACES + curvas + contraste + gradación por mundo y hora (`paletas.ts`), dentro del shader de imagen | ~0 | Se mantiene |
+| Sombras suaves | Ya está: PCF en el sol, mapa cacheado | Medio-bajo (cacheado) | Se mantiene |
+| Cielo HDRI | Ya está: panorama equirrectangular como luz de entorno (PC) y cielo | Bajo; en celular solo el agua | Se mantiene |
+| Texturas PBR / normal maps | Ya están: rocas con normal map, detalle del terreno con relieve (apagado en celular) | Medio; ya aligerado | Se mantiene |
+| Ruido procedural | Ya está: variación de terreno/flora horneada en CPU (`arte.ts`) | 0 en GPU | Se mantiene |
+| Oclusión ambiental | Ya está horneada en color de vértice | 0 | Se mantiene; AO en pantalla (SSAO) descartado |
+| Partículas | Ya están: polvo/semillas, mariposas, lluvia, polvo de pasos | Bajo | Se mantienen |
+| **Bloom emisivo** | **Nuevo** (`bloom.ts`): solo PC, calidad alta, fuera del visor; `?bloom=0` lo apaga | 0 en visor/celular (no se crea); 1 pase a media resolución en PC | Opcional solo PC |
+| Luz volumétrica | Se quitó antes (columnas blancas); un pase de rayos es caro | Alto | Descartada |
+| Reflejos planares | Agua usa reflejo de entorno; un espejo renderiza la escena otra vez | Muy alto (duplica dibujo) | Descartada |
+| Motion blur | Mareo en VR y pase caro | Alto + mareo | Descartado |

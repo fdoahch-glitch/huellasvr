@@ -17,6 +17,7 @@ import type { GameContext } from "../context";
 import { parseSun } from "../createContext";
 import { atmosState } from "./state";
 import { hyp } from "../world/hyp";
+import { setupBloom } from "./bloom";
 
 /** Exposicion de three.js (1.7) -> Babylon: three divide por 0.6 dentro de su ACES. */
 const EXPOSURE = 1.7 / 0.6;
@@ -101,6 +102,8 @@ export async function setupRealism(ctx: GameContext): Promise<void> {
     ctx.onDispose(() => envTex?.dispose());
     return;
   }
+
+  setupBloom(ctx);
 
   const dyn = new URLSearchParams(location.search).get("shadow") === "dyn";
   const sun = ctx.lights.sun;
