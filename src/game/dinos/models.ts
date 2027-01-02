@@ -21,7 +21,8 @@ import { skinContainer } from "./skin";
 const POS = 0, ROT = 1, SCL = 2;
 type Prop = typeof POS | typeof ROT | typeof SCL;
 
-export interface Track { target: TransformNode; prop: Prop; anim: Animation }
+/** Pista de un hueso: la del GLB (`anim`) o muestreada a intervalos iguales en `keys` (ver andar.ts). */
+export interface Track { target: TransformNode; prop: Prop; anim: Animation | null; keys?: Float32Array; n?: number }
 export interface Clip { name: string; duration: number; fps: number; start: number; tracks: Track[] }
 
 const PROPS: Record<string, Prop> = { position: POS, rotationQuaternion: ROT, scaling: SCL };
@@ -101,12 +102,25 @@ export class Animator {
   }
 }
 
+const mq = new Quaternion(), mq2 = new Quaternion(), mv = new Vector3();
+function muestra(t: Track, u: number): Quaternion | Vector3 {
+  const k = t.keys!, n = t.n!, x = Math.min(n - 1e-4, Math.max(0, u * n)), i = Math.floor(x), f = x - i;
+  if (t.prop === ROT) {
+    const a = i * 4, b = a + 4;
+    mq.set(k[a] + (k[b] - k[a]) * f, k[a + 1] + (k[b + 1] - k[a + 1]) * f, k[a + 2] + (k[b + 2] - k[a + 2]) * f, k[a + 3] + (k[b + 3] - k[a + 3]) * f);
+    mq.normalize();
+    return mq2.copyFrom(mq);
+  }
+  const a = i * 3, b = a + 3;
+  return mv.set(k[a] + (k[b] - k[a]) * f, k[a + 1] + (k[b + 1] - k[a + 1]) * f, k[a + 2] + (k[b + 2] - k[a + 2]) * f);
+}
+
 /** Aplica un clip en el instante `time` (s) con peso k (1 = reemplaza la pose). */
 export function applyClip(clip: Clip, time: number, k: number): void {
   const frame = clip.start + time * clip.fps;
   const full = k >= 0.999;
   for (const t of clip.tracks) {
-    const v = t.anim.evaluate(frame);
+    const v = t.anim ? t.anim.evaluate(frame) : muestra(t, clip.duration > 0 ? time / clip.duration : 0);
     const n = t.target;
     if (t.prop === ROT) {
       const q = n.rotationQuaternion ?? (n.rotationQuaternion = new Quaternion());

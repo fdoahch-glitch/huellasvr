@@ -5,6 +5,7 @@ import { setupHills } from "./hills";
 import { setupMountains } from "./mountains";
 import { setupSky } from "./sky";
 import { setupTerrain } from "./terrain";
+import { setupSuelo } from "./suelo";
 import { linear } from "./util";
 import { setupWater, setupWaterData } from "./water";
 
@@ -23,6 +24,7 @@ export async function setupWorldEnvironment(ctx: GameContext): Promise<void> {
   setupHills(ctx);
   setupWater(ctx);
   setupMountains(ctx);
+  setupSuelo(ctx);
   await Promise.all([setupSky(ctx), setupTerrain(ctx)]);
 }
 

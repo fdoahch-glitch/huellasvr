@@ -13,6 +13,7 @@ import { parseSun } from "../createContext";
 export const arteActivo = (): boolean => new URLSearchParams(location.search).get("arte") !== "0";
 
 const suave = (a: number, b: number, x: number): number => {
+  if (b - a < 1e-6) return x < b ? 0 : 1;   // valle totalmente plano (Patagonia): sin esto daba NaN y el suelo del otro lado del río salía negro
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
 };
@@ -63,7 +64,23 @@ export interface ResumenTerreno { vertices: number; ms: number; sombraMedia: num
  * Hornea en el color de vértice del terreno: sombra de relieve del sol (cerros que tapan la luz), oclusión de hondonadas y las
  * transiciones de suelo (roca en pendientes, barro junto al agua, arena/musgo en lo bajo) más una variación suave que rompe la repetición.
  */
-export function hornearTerreno(ctx: GameContext, mesh: Mesh, aguaY: number | null): ResumenTerreno | null {
+export interface Bulto { x: number; z: number; r: number; fuerza: number }
+
+/** Árboles, arbustos y rocas que oscurecen el suelo: posición, radio de la copa (o de la piedra) y cuánto tapan. */
+export function bultosDe(container: AssetContainer): Bulto[] {
+  const por = new Map<string, Bulto>();
+  for (const m of container.meshes) {
+    if (!m.isEnabled() || m.getTotalVertices() === 0) continue;
+    const nombre = objeto(m), arbol = ES_ARBOL.test(nombre), roca = ES_ROCA.test(nombre);
+    if (!arbol && !roca && !ES_ARBUSTO.test(nombre)) continue;
+    m.computeWorldMatrix(true);
+    const b = m.getBoundingInfo().boundingBox, r = Math.max(b.extendSizeWorld.x, b.extendSizeWorld.z), a = por.get(nombre);
+    if (!a || r > a.r) por.set(nombre, { x: b.centerWorld.x, z: b.centerWorld.z, r, fuerza: arbol ? 0.5 : roca ? 0.4 : 0.34 });
+  }
+  return [...por.values()];
+}
+
+export function hornearTerreno(ctx: GameContext, mesh: Mesh, aguaY: number | null, bultos: Bulto[] = []): ResumenTerreno | null {
   const pos = mesh.getVerticesData(VertexBuffer.PositionKind);
   if (!pos) return null;
   const n = pos.length / 3, lado = Math.round(Math.sqrt(n));
@@ -137,10 +154,23 @@ export function hornearTerreno(ctx: GameContext, mesh: Mesh, aguaY: number | nul
       mezcla(pal.barro, orilla * 0.9 + (calido ? 0 : bajo * 0.22));
       // luz y sombra horneadas
       const luz = 1 - 0.24 * tapado - 0.3 * hondo * (1 - 0.5 * tapado) - (orilla > 0 ? 0.1 * orilla : 0);
-      const vari = 0.93 + macro * 0.14;
+      const fino = ruido(px * 0.42 + 3.7, pz * 0.42 - 5.2);   // manchas de ~2,5 m: lo que se ve alrededor de los pies
+      const vari = 0.86 + macro * 0.17 + fino * 0.11;
       sombraSuma += tapado;
       const o = c * 3;
       tinte[o] = r * luz * vari; tinte[o + 1] = g * luz * vari * (1 + (macro - 0.5) * 0.04); tinte[o + 2] = b * luz * vari * (1 - (macro - 0.5) * 0.05);
+    }
+  }
+  // 4) oclusión ambiental bajo árboles, arbustos y rocas: una mancha suave pegada a la base, corrida hacia el lado de la sombra
+  for (const b of bultos) {
+    const R = Math.max(b.r * 1.25, paso * 1.5), cx = b.x - dx * b.r * 0.35, cz = b.z - dz * b.r * 0.35;
+    for (let j = Math.max(0, Math.ceil((cz - R - z0) / sz)); j <= Math.min(lado - 1, (cz + R - z0) / sz); j++) {
+      for (let i = Math.max(0, Math.ceil((cx - R - x0) / sx)); i <= Math.min(lado - 1, (cx + R - x0) / sx); i++) {
+        const d = Math.hypot(x0 + i * sx - cx, z0 + j * sz - cz) / R;
+        if (d >= 1) continue;
+        const k = 1 - b.fuerza * (1 - suave(0.15, 1, d)), o = (j * lado + i) * 3;
+        tinte[o] *= k; tinte[o + 1] *= k; tinte[o + 2] *= k * 1.02;
+      }
     }
   }
   const col = new Float32Array(n * 4);
@@ -184,9 +214,9 @@ export function variarFlora(ctx: GameContext, container: AssetContainer): Resume
     const nodo = m.parent instanceof TransformNode && m.parent.name !== "__root__" ? m.parent : null;
     if (nodo && !nodosListos.has(nodo)) {
       nodosListos.add(nodo);
-      const ancho = 1 + (rnd() - 0.5) * (tipo === "roca" ? 0.3 : 0.16), alto = 1 + (rnd() - 0.5) * (tipo === "roca" ? 0.34 : 0.2);
+      const ancho = 1 + (rnd() - 0.5) * (tipo === "roca" ? 0.3 : 0.24), alto = 1 + (rnd() - 0.5) * (tipo === "roca" ? 0.34 : 0.36);
       nodo.scaling.set(nodo.scaling.x * ancho, nodo.scaling.y * alto, nodo.scaling.z * ancho);
-      const giro = rnd() * 6.2832, inclina = tipo === "roca" ? (rnd() - 0.5) * 0.2 : 0;
+      const giro = rnd() * 6.2832, inclina = (rnd() - 0.5) * (tipo === "roca" ? 0.2 : tipo === "arbol" ? 0.09 : 0.24);   // ningún árbol crece a plomo
       const q = Quaternion.RotationYawPitchRoll(giro, inclina, inclina * 0.6);
       nodo.rotationQuaternion = (nodo.rotationQuaternion ?? Quaternion.RotationYawPitchRoll(nodo.rotation.y, nodo.rotation.x, nodo.rotation.z)).multiply(q);
     }
@@ -201,6 +231,7 @@ export function variarFlora(ctx: GameContext, container: AssetContainer): Resume
     }
     const luz = 1 + (rndT() - 0.5) * (tipo === "roca" ? 0.3 : 0.24);
     let r = luz, g = luz, b = luz;
+    if (tipo !== "roca") { r *= calido ? 1.1 : 1.22; g *= calido ? 0.9 : 0.84; b *= 0.9; }   // el verde de las hojas venía demasiado puro: más oliva
     if (tipo === "roca") {
       const tibio = (rndT() - 0.5) * 0.1;
       r *= 1 + tibio; b *= 1 - tibio;

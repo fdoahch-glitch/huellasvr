@@ -1,12 +1,14 @@
-import { PostProcess, Quaternion, UniversalCamera, Vector3, Viewport } from "@babylonjs/core";
+import { type PostProcess, Quaternion, UniversalCamera, Vector3, Viewport } from "@babylonjs/core";
 import type { GameContext } from "../context";
 import { checkSensors } from "./sensors";
 import { ensureEl, getState, setVisorActive } from "./state";
-import { crearLente, lenteActiva } from "./lente";
 import { crearNitidez, escalaRender } from "./nitidez";
-import { crearMascara } from "./mascara";
+import { crearMascara, mascaraLente } from "./mascara";
+import { optica, proyectar } from "./optica";
 
 const IPD = 0.064;
+/** Del eje del cuello a los ojos (m): al girar o inclinar la cabeza los ojos se trasladan, y eso da la profundidad al mirar alrededor. */
+const CUELLO_ALTO = 0.075, CUELLO_FRENTE = 0.08;
 
 /** En la app de Android (Capacitor) oculta o muestra la barra de estado y la de navegación del sistema; en el navegador no hace nada. */
 const inmersivo = (on: boolean): void => {
@@ -55,19 +57,26 @@ export async function setupStereo(ctx: GameContext): Promise<void> {
   };
   const eyeL = mkEye("eyeL", new Viewport(0, 0, 0.5, 1));
   const eyeR = mkEye("eyeR", new Viewport(0.5, 0, 0.5, 1));
-  const lentes: PostProcess[] = [];
   const nitidez: PostProcess[] = [];
   let quitarMascara: (() => void) | null = null;
   const right = new Vector3();
+  const opt = (): ReturnType<typeof optica> => optica(ctx.canvas.clientWidth, Math.max(0.2, ctx.engine.getAspectRatio(eyeL)), ctx.camera.fov);
+  let op = opt();
   const syncEyes = (): void => {
     const cam = ctx.camera;
     const q = cam.rotationQuaternion ?? Quaternion.Identity();
     right.set(1, 0, 0).rotateByQuaternionToRef(q, right);
-    const base = ctx.rig.position.add(cam.position);
+    st.ojo.set(0, CUELLO_ALTO, -CUELLO_FRENTE).rotateByQuaternionToRef(q, st.ojo);
+    st.ojo.y -= CUELLO_ALTO;
+    const base = ctx.rig.position.add(cam.position).addInPlace(st.ojo);
+    op = opt();
+    mascaraLente.centro = op.centro;
+    { const r2 = (1.25 * op.ty) ** 2; mascaraLente.crece = (1 + op.k1 * r2 + op.k2 * r2 * r2) / op.abre; }
     for (const [eye, s] of [[eyeL, -1], [eyeR, 1]] as const) {
       eye.position.copyFrom(base).addInPlace(right.scale((s * IPD) / 2));
       eye.rotationQuaternion?.copyFrom(q);
       eye.fov = cam.fov; eye.minZ = cam.minZ; eye.maxZ = cam.maxZ; eye.fovMode = cam.fovMode;
+      proyectar(eye, op, s as -1 | 1);
     }
   };
   ctx.onFrame(() => { if (st.stereo) syncEyes(); });
@@ -87,7 +96,8 @@ export async function setupStereo(ctx: GameContext): Promise<void> {
     const basePR = ctx.quality.name === "alta" ? Math.min(window.devicePixelRatio || 1, 2) : 1;
     // Con el escalador del visor, `adapt.cap` son los píxeles que se DIBUJAN; la salida es cap / esc² (≤ 1080p).
     const esc = st.stereo ? escalaRender() : 1;
-    const budget = Math.min(adapt.cap / (esc * esc), st.stereo ? Math.min(visorPixelBudget(), 1920 * 1080) : 1920 * 1080);
+    // En el visor `cap` va con 1,5: cada ojo ya se dibuja en una textura de su tamaño (antes eran dos del ancho completo, o sea 2 × cap).
+    const budget = Math.min(((st.stereo ? 1.5 : 1) * adapt.cap) / (esc * esc), st.stereo ? Math.min(visorPixelBudget(), 1920 * 1080) : 1920 * 1080);
     const pr = Math.max(0.5, Math.min(basePR, Math.sqrt(budget / area)));
     const level = 1 / pr;
     if (Math.abs(level - ctx.engine.getHardwareScalingLevel()) > 0.01) ctx.engine.setHardwareScalingLevel(level);
@@ -102,9 +112,8 @@ export async function setupStereo(ctx: GameContext): Promise<void> {
     setVisorActive(true);
     syncEyes();
     scene.activeCameras = [eyeL, eyeR];
-    if (!nitidez.length) for (const eye of [eyeL, eyeR]) nitidez.push(...crearNitidez(eye));   // antes que la lente: el afilado va sobre la imagen sin deformar
+    if (!nitidez.length) for (const [eye, lado] of [[eyeL, -1], [eyeR, 1]] as const) nitidez.push(...crearNitidez(eye, () => ({ o: op, lado })));
     if (!quitarMascara) quitarMascara = crearMascara(scene, [eyeL, eyeR]);   // esquinas fuera de la lente: sin sombrear
-    if (lenteActiva() && !lentes.length) lentes.push(crearLente(eyeL), crearLente(eyeR));
     inmersivo(true);
     hud()?.classList.add("hidden");
     ensureEl("exitHint", EXIT_HTML).classList.remove("hidden");
@@ -123,10 +132,10 @@ export async function setupStereo(ctx: GameContext): Promise<void> {
   const exit = (): void => {
     if (!st.stereo) return;
     st.stereo = false;
+    st.ojo.set(0, 0, 0);
     setVisorActive(false);
     scene.activeCameras = [];
     scene.activeCamera = ctx.camera;
-    for (const l of lentes.splice(0)) l.dispose();
     for (const n of nitidez.splice(0)) n.dispose();
     quitarMascara?.(); quitarMascara = null;
     inmersivo(false);

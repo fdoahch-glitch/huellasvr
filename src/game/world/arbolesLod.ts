@@ -89,3 +89,23 @@ export async function crearLodArboles(mallas: readonly AbstractMesh[]): Promise<
   }
   return r;
 }
+
+/**
+ * Montañas del horizonte (a 140-320 m): el GLB las trae con 65 520 triángulos de menos de un píxel. Se quitan los que no cambian la silueta
+ * (error máximo 0,15 % del tamaño: ~1 m a 300 m). Lo que se ahorra paga las plantas que ahora crecen junto al jugador.
+ */
+export async function aligerarMontanas(mallas: readonly AbstractMesh[]): Promise<number[]> {
+  await preparar();
+  const r: number[] = [];
+  for (const m of mallas) {
+    if (!(m instanceof Mesh) || m.material?.name !== "montanas") continue;
+    const pos = m.getVerticesData(VertexBuffer.PositionKind), nor = m.getVerticesData(VertexBuffer.NormalKind), idx = m.getIndices();
+    if (!pos || !nor || !idx || idx.length < 30000) continue;
+    const i32 = idx instanceof Uint32Array ? idx : Uint32Array.from(idx);
+    const [nuevo] = MeshoptSimplifier.simplifyWithAttributes(i32, pos instanceof Float32Array ? pos : Float32Array.from(pos), 3, nor instanceof Float32Array ? nor : Float32Array.from(nor), 3, [0.35, 0.35, 0.35], null, Math.floor((i32.length * 0.33) / 3) * 3, 0.004, ["LockBorder"]);
+    if (nuevo.length < 3000) continue;
+    m.setIndices(nuevo, m.getTotalVertices());
+    r.push(i32.length / 3, nuevo.length / 3);
+  }
+  return r;
+}

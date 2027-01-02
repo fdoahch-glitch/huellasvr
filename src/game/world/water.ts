@@ -1,8 +1,11 @@
-import { Mesh, PBRMaterial, Texture, TransformNode, Vector3 } from "@babylonjs/core";
+import { Mesh, PBRMaterial, RawTexture, Texture, TransformNode, Vector3 } from "@babylonjs/core";
 import type { Color3 } from "@babylonjs/core";
 import type { GameContext } from "../context";
 import { buildMesh, canvasTexture, linear, mulberry32, newCanvas, polyOffset, unlitMaterial, litMaterial, usaMundoBlender } from "./util";
 import { hyp } from "./hyp";
+import { GlslPlugin } from "./plugin";
+import { cieloDe } from "./cielos";
+import { parseSun } from "../createContext";
 
 interface WRiver { pts: Vector3[]; w: number }
 interface WLagoon { x: number; z: number; rx: number; rz: number; rot?: number; y?: number; y0?: number }
@@ -186,27 +189,11 @@ export function setupWater(ctx: GameContext): void {
     });
     if (!blender) W.bars.forEach((b) => { const m = disc(scene, 28, smat, b.rx, b.rz, b.rot || 0); m.position.set(b.x, 0.07, b.z); add(m); });
 
-    // capa de brillo suave que se mueve en sentido contrario
-    const { c: c2, g: g2 } = newCanvas(128 * SCW, 64 * SCW), r2 = mulberry32(5);
-    for (let i = 0; i < 46 * SCW * SCW; i++) {
-      const x = r2() * 128 * SCW, y = (3 + r2() * 58) * SCW, l = (8 + r2() * 30) * SCW;
-      g2.strokeStyle = `rgba(255,255,255,${0.35 + r2() * 0.4})`; g2.lineWidth = (1 + r2() * 1.5) * (SCW > 1 ? 1.2 : 1);
-      for (const ox of [-128 * SCW, 0, 128 * SCW]) { g2.beginPath(); g2.moveTo(x + ox, y); g2.lineTo(x + ox + l, y + (r2() - 0.5) * 1.5 * SCW); g2.stroke(); }
-    }
-    const tex2 = canvasTexture(scene, c2, { repeat: true, aniso: 4 });
-    const mat2 = unlitMaterial("waterGlow", scene);
-    mat2.albedoTexture = tex2; mat2.alpha = forest ? 0.22 : 0.28; mat2.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHABLEND;
-    mat2.disableDepthWrite = true;
-    polyOffset(mat2, blender ? -4 : forest ? 0 : -4, blender ? -4 : forest ? -2 : -4);
-    owned.push(tex2, mat2);
-    W.rivers.forEach((r, i) => add(ribbon(scene, r.pts, r.w * 0.96 * WWm, blender ? 0.115 : 0.05, mat2, i * 2.3 + 1, 5, yAt)));
-    W.lagoons.forEach((l) => {
-      const m = disc(scene, 40, mat2, l.rx * 0.97, l.rz * 0.97, l.rot || 0);
-      m.position.set(l.x, l.y0 !== undefined ? l.y0 + 0.025 : 0.05, l.z);
-      add(m);
-    });
+    // Una sola capa: la ondulación, el reflejo del cielo y el brillo del sol se calculan en el mismo material (antes se dibujaba otra
+    // superficie transparente encima, o sea el doble de relleno). El reflejo lee la copia chica del cielo del mundo: no se dibuja la escena dos veces.
+    const agua = aguaViva(ctx, wmat, forest ? 0.9 : 1, owned);
 
-    const t1 = tex as Texture, t2 = tex2 as Texture;
+    const t1 = tex as Texture;
     // El agua no recibe luz (material sin iluminación): se oscurece sola con la hora para no brillar de noche.
     const oscuridad: Record<string, number> = { dia: 1, amanecer: 0.8, atardecer: 0.78, noche: 0.3 };
     let k = 1;
@@ -216,13 +203,59 @@ export function setupWater(ctx: GameContext): void {
       if (Math.abs(kObj - k) > 0.004) {
         k += (kObj - k) * Math.min(1, dt * 1.5);
         wmat.albedoColor.set(k * BASE, k * BASE, k * BASE);
-        mat2.alpha = (forest ? 0.22 : 0.28) * k;
       }
       t1.uOffset -= dt * 0.03;
-      t2.uOffset += dt * 0.06;
-      t2.vOffset = Math.sin(t * 0.4) * 0.06;
+      agua.set("uAgua", t, k, 1 + 1.6 * Math.min(1, ctx.env.rain), agua.textures.get("sCielo") ? 1 : 0);
     });
     ctx.onDispose(() => { for (const o of owned) o.dispose(); });
   };
   if (world.terrain) ctx.terrain.whenReady(build); else build();
+}
+
+/** Mapa de ondas repetible (256×256): RG = pendiente. Suma de olas con frecuencias enteras, así calza en los bordes. */
+function mapaOndas(scene: GameContext["scene"]): Texture {
+  const T = 256, px = new Uint8Array(T * T * 4), rnd = mulberry32(41), olas: [number, number, number, number][] = [];
+  for (let i = 0; i < 26; i++) { const k = 2 + Math.floor(rnd() * 17), a = rnd() * 6.283; olas.push([Math.round(Math.cos(a) * k), Math.round(Math.sin(a) * k), rnd() * 6.283, 1 / (1 + k * 0.35)]); }
+  for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) {
+    let gx = 0, gy = 0;
+    for (const [kx, ky, f, am] of olas) { const c = Math.cos(((kx * x + ky * y) / T) * 6.28318 + f) * am, l = Math.hypot(kx, ky) || 1; gx += (c * kx) / l; gy += (c * ky) / l; }
+    const o = (y * T + x) * 4;
+    px[o] = Math.max(0, Math.min(255, 128 + gx * 34)); px[o + 1] = Math.max(0, Math.min(255, 128 + gy * 34)); px[o + 2] = 255; px[o + 3] = 255;
+  }
+  const t = RawTexture.CreateRGBATexture(px, T, T, scene, true, false, Texture.TRILINEAR_SAMPLINGMODE);
+  t.wrapU = t.wrapV = Texture.WRAP_ADDRESSMODE;
+  return t;
+}
+
+function aguaViva(ctx: GameContext, mat: PBRMaterial, fuerza: number, owned: { dispose(): void }[]): GlslPlugin {
+  const ondas = mapaOndas(ctx.scene), foto = cieloDe(ctx), s = parseSun(ctx.world.sun.pos).normalize();
+  owned.push(ondas);
+  const p = new GlslPlugin(mat, {
+    name: "AguaViva",
+    uniforms: { uAgua: "vec4", uSolAgua: "vec4" },
+    samplers: ["sOndas", "sCielo"],
+    fragment: {
+      CUSTOM_FRAGMENT_DEFINITIONS: "uniform sampler2D sOndas;\nuniform sampler2D sCielo;",
+      CUSTOM_FRAGMENT_UPDATE_ALPHA: `
+        vec3 aV = vEyePosition.xyz - vPositionW;
+        float aD = length(aV); aV /= aD;
+        vec2 aO = texture2D(sOndas, vPositionW.xz * 0.21 + uAgua.x * vec2(0.021, 0.012)).rg + texture2D(sOndas, vPositionW.zx * 0.083 - uAgua.x * vec2(0.009, 0.014)).rg - 1.0;
+        vec3 aN = normalize(vec3(aO.x * 0.16 * uAgua.z, 1.0, aO.y * 0.16 * uAgua.z));
+        float aC = max(dot(aN, aV), 0.0), aF = 0.03 + 0.97 * pow(1.0 - aC, 5.0);
+        vec3 aR = reflect(-aV, aN); aR.y = abs(aR.y) * 0.85 + 0.14;   // mira un poco más arriba del horizonte: lo más blanco del cielo no cubre todo el río
+        vec3 aCielo = toLinearSpace(texture2DLodEXT(sCielo, vec2(fract((atan(aR.z, aR.x) + uSolAgua.w) * 0.159155), 0.5 + asin(min(aR.y, 1.0)) * 0.318310), 0.0).rgb) * uAgua.y * (0.5 + aO.y * 0.3);
+        surfaceAlbedo = mix(surfaceAlbedo * (0.82 + aO.x * 0.5), aCielo, clamp(aF * uAgua.w * ${fuerza.toFixed(2)}, 0.0, 0.74));
+        float aB = max(dot(aR, uSolAgua.xyz), 0.0);
+        surfaceAlbedo += vec3(1.0, 0.94, 0.82) * pow(aB, 220.0) * 1.6 * uAgua.y * uAgua.w;
+        alpha = mix(alpha, 1.0, aF);`
+    }
+  });
+  p.textures.set("sOndas", ondas);
+  p.set("uAgua", 0, 1, 1, 0);
+  p.set("uSolAgua", s.x, s.y, s.z, foto ? foto.u * Math.PI * 2 - Math.atan2(s.z, s.x) : 0);
+  const cielo = new Texture(ctx.asset(foto?.env ?? ctx.world.panorama ?? ""), ctx.scene, { noMipmap: true, invertY: true, samplingMode: Texture.BILINEAR_SAMPLINGMODE });
+  cielo.wrapU = Texture.WRAP_ADDRESSMODE; cielo.wrapV = Texture.CLAMP_ADDRESSMODE;
+  owned.push(cielo);
+  p.textures.set("sCielo", cielo);
+  return p;
 }

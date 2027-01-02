@@ -1,11 +1,14 @@
 import type { Mesh } from "@babylonjs/core";
 import type { GameContext } from "../context";
+import { cieloDe } from "../world/cielos";
 import { atmosState, canvasTexture, domeBand, makeCanvas, mulberry32, unlitMaterial } from "./state";
 
 /** Nubes que se mueven (capa pintada + dos capas con volumen). Pterosaurios: desactivados como en el original (n = 0). */
 export async function setupSkyLife(ctx: GameContext): Promise<void> {
   if (ctx.world.hub) return;
   const st = atmosState(ctx);
+  // El cielo fotográfico ya trae sus nubes; con lluvia, los nubarrones los pone weather.ts.
+  if (cieloDe(ctx)) { ctx.onFrame((_dt, t) => { ctx.env.wind = t; }); return; }
   const rnd = mulberry32(77);
   const timers: number[] = [];
 

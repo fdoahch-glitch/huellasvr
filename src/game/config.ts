@@ -177,7 +177,7 @@ export function buildDinoList(world: WorldConfig, quality: Quality, real: boolea
     let maxL = Math.max(...m.sizes);
     let sizesM = m.sizes.map((v) => +(v * (GAME_SCALE[m.id] ?? 1)).toFixed(2));
     maxL = Math.max(...sizesM);
-    let want = m.n ? Math.max(6, Math.round(m.n * Math.max(0.6, quality.k))) : m.sizes.length;
+    let want = m.n ? Math.max(6, Math.round(m.n * 0.55 * Math.max(0.65, quality.k))) : m.sizes.length;
     if (real) {
       const target = REAL_LENGTH[m.id] || maxL;
       const k = target / Math.max(...m.sizes);

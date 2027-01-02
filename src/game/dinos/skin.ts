@@ -1,6 +1,7 @@
 import { Color3, EquiRectangularCubeTexture, PBRMaterial, type AssetContainer, type BaseTexture } from "@babylonjs/core";
 import type { GameContext } from "../context";
 import { tinteLuz } from "../atmosphere/paletas";
+import { panoramaEntorno } from "../world/cielos";
 import { esMovil } from "../world/blenderWorld";
 
 /* ---------- Piel de dinosaurio ----------
@@ -21,7 +22,7 @@ function entornoDinos(ctx: GameContext): BaseTexture | null {
   let t = envPorEscena.get(ctx.scene);
   if (!t) {
     try {
-      t = new EquiRectangularCubeTexture(ctx.asset(ctx.world.panorama), ctx.scene, 64);
+      t = new EquiRectangularCubeTexture(ctx.asset(panoramaEntorno(ctx)!), ctx.scene, 64);
       envPorEscena.set(ctx.scene, t);
       const e = t;
       ctx.onDispose(() => { e.dispose(); envPorEscena.delete(ctx.scene); });
@@ -53,6 +54,7 @@ export function actualizarTinteDinos(ctx: GameContext, sol: Color3, hemi: Color3
    ?contraste=0 lo apaga. */
 const CONTRASTE: Record<string, [number, number, number]> = {
   arackar: [0.4, 0.5, 0.48],
+  gonkoken: [0.5, 0.5, 0.44],   // salía casi blanco
   atacamatitan: [0.46, 0.62, 0.66],
   stegouros: [0.4, 0.54, 0.64]
 };
@@ -84,7 +86,7 @@ export function skinContainer(ctx: GameContext, container: AssetContainer, src: 
       // y la oclusión de radiancia las dejaba blancas y deslavadas (Stegouros en la compilación 107).
       if (esMovil()) m.maxSimultaneousLights = 2;
       const env = entornoDinos(ctx);
-      if (env) { m.reflectionTexture = env; m.environmentIntensity = 0.45; }
+      if (env) { m.reflectionTexture = env; m.environmentIntensity = 0.32; }
     }
   } catch (e) {
     console.warn("skin", e);

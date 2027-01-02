@@ -1,4 +1,4 @@
-import { Effect, Mesh, ShaderMaterial, VertexData, type Camera, type Scene } from "@babylonjs/core";
+import { Effect, Mesh, ShaderMaterial, VertexData, Vector2, type Camera, type Scene } from "@babylonjs/core";
 
 /**
  * Máscara de área oculta del modo visor. La lente de cartón solo deja ver un círculo de cada mitad de pantalla; las esquinas
@@ -12,10 +12,14 @@ const VS = `
 precision highp float;
 attribute vec3 position;
 uniform float uAsp;
-void main(void){ gl_Position = vec4(position.x * mix(1.0, uAsp, position.z), position.y, -1.0, 1.0); }`;
+uniform vec2 uLen;
+void main(void){ float k = mix(1.0, uLen.y, position.z); gl_Position = vec4(position.x * k * mix(1.0, uAsp, position.z) + uLen.x * position.z, position.y * k, -1.0, 1.0); }`;
 const FS = `
 precision lowp float;
 void main(void){ gl_FragColor = vec4(0.0); }`;
+
+/** Centro de la lente (hacia la nariz) y cuánto crece el círculo en la imagen sin deformar; lo escribe stereo.ts. */
+export const mascaraLente = { centro: 0, crece: 1 };
 
 export const radioMascara = (): number => {
   const raw = new URLSearchParams(location.search).get("mascara");
@@ -47,10 +51,18 @@ export function crearMascara(scene: Scene, cams: Camera[]): (() => void) | null 
   const vd = new VertexData(); vd.positions = pos; vd.indices = idx; vd.applyToMesh(m);
   Effect.ShadersStore["huellasMascaraVertexShader"] = VS;
   Effect.ShadersStore["huellasMascaraFragmentShader"] = FS;
-  const mat = new ShaderMaterial("mascara", scene, "huellasMascara", { attributes: ["position"], uniforms: ["uAsp"] });
+  const mat = new ShaderMaterial("mascara", scene, "huellasMascara", { attributes: ["position"], uniforms: ["uAsp", "uLen"] });
   const asp = (): number => Math.max(0.2, (eng.getRenderWidth() / 2) / Math.max(1, eng.getRenderHeight()));
   const sync = scene.onBeforeRenderObservable.add(() => mat.setFloat("uAsp", asp()));
   mat.setFloat("uAsp", asp());
+  const uLen = new Vector2(0, 1);
+  const porOjo = scene.onBeforeCameraRenderObservable.add((cam) => {
+    const i = cams.indexOf(cam);
+    if (i < 0) return;
+    uLen.set((i === 0 ? 1 : -1) * mascaraLente.centro, Math.min(mascaraLente.crece, 1.45 / r));   // no pasa del borde exterior de la malla
+    mat.setVector2("uLen", uLen);
+  });
+  mat.setVector2("uLen", uLen);
   mat.disableColorWrite = true;
   mat.backFaceCulling = false;
   m.material = mat;
@@ -58,5 +70,5 @@ export function crearMascara(scene: Scene, cams: Camera[]): (() => void) | null 
   m.layerMask = BIT;
   for (const c of cams) c.layerMask |= BIT;
   m.freezeWorldMatrix(); m.doNotSyncBoundingInfo = true;
-  return () => { scene.onBeforeRenderObservable.remove(sync); for (const c of cams) c.layerMask &= ~BIT; m.dispose(false, true); };
+  return () => { scene.onBeforeRenderObservable.remove(sync); scene.onBeforeCameraRenderObservable.remove(porOjo); for (const c of cams) c.layerMask &= ~BIT; m.dispose(false, true); };
 }

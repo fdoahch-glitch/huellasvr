@@ -12,3 +12,48 @@ Mejoras visuales que se calculan una vez al cargar (CPU) o que mueven números d
 | Sombra de contacto pintada bajo las patas | `dinos/fx.ts` (`contactSource`) y `dino.ts` | `?contacto=0` |
 
 Pendiente a propósito: mapas normales solo para objetos cercanos (la roca ya usa un normal map existente; otro subiría memoria y muestreos de textura) y cielos distintos por hora (hoy el domo solo se tiñe).
+
+# Visor de celular: óptica y color natural
+
+Para cascos tipo cardboard, donde se coloca el celular. Vale para los 5 mundos y la portada (todo está en `controls/stereo.ts`, `optica.ts` y `nitidez.ts`).
+
+| Mejora | Costo de GPU | Cómo se ajusta |
+|---|---|---|
+| Centro de la imagen de cada ojo sobre su lente (antes ≈75 mm en una pantalla de 6,44", ahora 63 mm) | 0: cambia una matriz | Con el visor puesto, mirar hacia abajo: «Juntar / Separar»; `?sep=63` |
+| Curvatura de la lente dentro del primer paso de nitidez | Una cuenta por píxel, sin pasada nueva | «Curva sin / suave / fuerte»; `?curva=0..2` |
+| Ojos que giran alrededor del cuello | 0 | — |
+| Textura de cada ojo de su propio tamaño (antes del ancho de toda la pantalla) | Ahorra: 1,22 MP → 0,88 MP dibujados con el mismo ajuste | `?esc=` |
+| Color natural: saturación −14 y contraste 1,05 (antes +24 y 1,16) | 0 | `?color=vivo` muestra el anterior |
+
+`?optica=0` apaga centro y curvatura. La separación se calcula con los píxeles CSS de la pantalla (±8 %), por eso existe el ajuste manual.
+La niebla sigue apagada por decisión del dueño del proyecto.
+
+# Inmersión: lista de efectos en su versión barata
+
+Vale para los 5 mundos. Cada uno se apaga con su parámetro para comparar.
+
+| Efecto | Cómo está hecho | Apagar |
+|---|---|---|
+| Cielo HDRI | Foto por mundo (`world/cielos.ts`), con su sol alineado a la luz. Reemplaza el cielo y las 3 capas de nubes transparentes | `?cielo=0` |
+| Sombra suave | Silueta real solo del animal más cercano (`dinos/silueta.ts`): modelo liviano en 192×192, una vez para los dos ojos y cuadro por medio | `?silueta=0` |
+| Oclusión ambiental | Calculada al cargar bajo árboles, arbustos y rocas, en el color de vértice del terreno (`arte.ts`) | `?arte=0` |
+| Relieve / PBR / ruido | Una lectura de textura da grano y relieve con la dirección del sol (`relieve.ts`); reemplaza normal map + detalle del terreno en celular. Montañas con roca real y pies fundidos al suelo (`montanas3d.ts`) | `?relieve=0`, `?arte=0` |
+| Reflejo del agua | Una sola capa que lee la copia chica del cielo y dos ondas (`water.ts`, `aguaViva`); antes eran dos capas transparentes | — |
+| Brillo suave | La copia reducida de la imagen que genera la GPU, leída dentro del paso de nitidez que ya existía (`atmosphere/brillo.ts`) | `?brillo=0` |
+| Partículas | Polvo, semillas, polen o ceniza según el mundo, quietas en el aire mientras se camina (`atmos.ts`) | — |
+| Plantas bajas | Helechos, matas, piedras y hojas que se reciclan en 20 m (`world/suelo.ts`), sin texturas ni recorte de alfa | `?suelo=0` |
+| Encuentro y narración | El adulto más grande cruza al empezar (`?encuentro=0`); voz al mirar un animal (`atmosphere/voz.ts`, `?voz=0`) | |
+
+Fuera a propósito: desenfoque de movimiento (marea en el visor), reflejos planares reales (dibujan la escena dos veces) y rayos de luz volumétricos (muchas lecturas por píxel y se ven como niebla).
+
+Costo medido en SwiftShader (no es una GPU de celular: sirve solo para comparar), modo visor, mismo lugar y sin el encuentro, antes → después:
+
+| Mundo | ms/cuadro | llamadas | triángulos |
+|---|---|---|---|
+| Atacamatitan | 490 → 467 | 144 → 133 | 398 mil → 317 mil |
+| Arackar | 615 → 591 | 180 → 174 | 526 mil → 481 mil |
+| Patagonia | 510 → 499 | 208 → 191 | 722 mil → 673 mil |
+| Stegouros | 718 → 701 | 239 → 235 | 1,23 M → 1,21 M |
+| Aysén | 500 → 456 | 161 → 139 | 473 mil → 399 mil |
+
+La manada bajó de ~22 a 10-15 animales por mundo.

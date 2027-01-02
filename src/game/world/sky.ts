@@ -1,6 +1,8 @@
 import { Color3, Mesh, PBRMaterial, Texture, TransformNode } from "@babylonjs/core";
 import type { BaseTexture } from "@babylonjs/core";
 import type { GameContext } from "../context";
+import { parseSun } from "../createContext";
+import { CIELO_V0, cieloDe } from "./cielos";
 import { GlslPlugin } from "./plugin";
 import { buildMesh, canvasTexture, loadTexture, mulberry32, newCanvas } from "./util";
 
@@ -115,6 +117,16 @@ export async function setupSky(ctx: GameContext): Promise<void> {
   mat.fogEnabled = false;
   dome.material = mat;
 
+  // Cielo fotográfico: se gira para que su sol quede donde está la luz del mundo, y la imagen cubre solo el hemisferio de arriba.
+  const foto = cieloDe(ctx);
+  if (foto) {
+    const s = parseSun(world.sun.pos);
+    dome.rotation.y = foto.u * Math.PI * 2 - Math.atan2(s.z, s.x);
+    const uv = dome.getVerticesData("uv")!;
+    for (let i = 1; i < uv.length; i += 2) uv[i] = Math.max(0.002, CIELO_V0 + (uv[i] - 0.5) * 2 * (1 - CIELO_V0));
+    dome.setVerticesData("uv", uv);
+  }
+
   const kind = world.sky || "default";
   const grad = canvasTexture(scene, paintGradient(kind));
   mat.albedoTexture = grad;
@@ -154,8 +166,8 @@ export async function setupSky(ctx: GameContext): Promise<void> {
 
   if (world.panorama) {
     try {
-      const t = await loadTexture(scene, ctx.asset(world.panorama), { srgb: false, aniso: 4 });
-      t.vOffset = world.panoShift || 0;
+      const t = await loadTexture(scene, ctx.asset(foto?.img ?? world.panorama), { srgb: false, aniso: 4 });
+      t.vOffset = foto ? 0 : world.panoShift || 0;
       pano = t;
       mat.albedoTexture = t as BaseTexture;
       grad.dispose();

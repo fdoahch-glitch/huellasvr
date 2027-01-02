@@ -174,6 +174,7 @@ export async function setupHubHtml(
   /* Cada cuadro: fondo cubriendo la pantalla y dinosaurios sobre su ventana. */
   ctx.onFrame((_dt, time) => {
     if (st.stereo) {
+      for (const bd of backdrops) bd.setEnabled(false);   // fondos de las casillas HTML: en el visor tapaban las fichas
       /* el menú del visor (hubVr.ts) usa los giros originales de cada ficha */
       for (let i = 0; i < CARDS.length; i++) showcases[i]?.setYaw((CARDS[i].yaw ?? 0.55) + (i === 1 ? PERFIL : 0));
       return;

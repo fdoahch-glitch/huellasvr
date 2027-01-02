@@ -1,11 +1,14 @@
-import { PointerEventTypes } from "@babylonjs/core";
+import { PointerEventTypes, Vector3 } from "@babylonjs/core";
 import type { DinoAgent, GameContext } from "../context";
 import { buildDinoList, realMode } from "../config";
 import { createInfoCard } from "./card";
+import { crearSilueta } from "./silueta";
 import { Dino, View, type DinoSys } from "./dino";
 import { createFx, type Fx } from "./fx";
 import { createHerd, herdWater } from "./herd";
 import { getGuard } from "../controls/guard";
+import { forwardFlat } from "../controls/state";
+import { callar } from "../atmosphere/voz";
 import { atmosState } from "../atmosphere/state";
 import { hyp } from "../world/hyp";
 
@@ -16,6 +19,7 @@ export type { ShowcaseHandle, ShowcaseOpts } from "./showcase";
 
 const systems = new WeakMap<GameContext, Dino[]>();
 const fxs = new WeakMap<GameContext, Fx>();
+const siluetas = new WeakMap<GameContext, { warm(on: boolean): void }>();
 
 function dinoHome(d: { x: number; z: number }): { x: number; z: number } {
   return { x: d.x, z: d.z };
@@ -64,6 +68,8 @@ export async function setupDinos(ctx: GameContext): Promise<void> {
   const params = new URLSearchParams(location.search);
   let loaded = 0;
   const fx = createFx(ctx);
+  const silueta = crearSilueta(ctx, dinos);
+  if (silueta) siluetas.set(ctx, silueta);
   fxs.set(ctx, fx);
   const view = new View(ctx);
   let card!: ReturnType<typeof createInfoCard>;
@@ -76,6 +82,7 @@ export async function setupDinos(ctx: GameContext): Promise<void> {
     get card() { return card; },
     sun: sunShadow(ctx.world.sun.pos),
     lod: params.get("lod") !== "0",
+    visitas: 0,
     loaded() {
       loaded++;
       events.dispatchEvent(new CustomEvent("dino-loaded", { detail: { loaded, total } }));
@@ -104,6 +111,23 @@ export async function setupDinos(ctx: GameContext): Promise<void> {
     }
   });
 
+  // Encuentro: al entrar al mundo, el adulto más grande cruza caminando por delante. Sus pasos se oyen por un lado antes de que entre en la vista.
+  const alEmpezar = (): void => {
+    events.removeEventListener("check-sensors", alEmpezar);
+    if (!ctx.world.herd || params.get("encuentro") === "0") return;
+    const d = dinos.filter((q) => q.ready).sort((a, b) => b.length - a.length)[0];
+    if (!d) return;
+    const f = forwardFlat(ctx, new Vector3()), p = ctx.rig.position, D = Math.max(5, d.length * 0.8 + 2.2);
+    for (const s of [1, -1]) {
+      const en = (k: number, lado: number): [number, number] => [p.x + f.x * k - f.z * lado * s, p.z + f.z * k + f.x * lado * s];
+      const a = en(D * 0.95, D * 1.5), b = en(D, 0), c = en(D * 1.25, -D * 1.15);
+      if (![a, b, c].every(([x, z]) => ctx.terrain.walkOK(x, z) && ctx.terrain.terrainOK(x, z))) continue;
+      d.encuentro(a[0], a[1], c[0], c[1]);
+      return;
+    }
+  };
+  events.addEventListener("check-sensors", alEmpezar);
+
   // un toque sobre un dinosaurio abre su ficha
   const obs = ctx.scene.onPointerObservable.add((pi) => {
     if (pi.type !== PointerEventTypes.POINTERTAP) return;
@@ -127,6 +151,8 @@ export async function setupDinos(ctx: GameContext): Promise<void> {
   ctx.onDispose(() => {
     ctx.scene.onPointerObservable.remove(obs);
     events.removeEventListener("dino-tap", onTap);
+    events.removeEventListener("check-sensors", alEmpezar);
+    callar();
     card.dispose();
     for (const d of dinos.splice(0)) d.dispose();
     ctx.dinos.length = 0;
@@ -163,6 +189,8 @@ export async function warmUp(ctx: GameContext): Promise<void> {
   atmosState(ctx).prepararMateriales?.();   // los shaders se compilan ya con el estado final de los materiales
   const fx = fxs.get(ctx);
   fx?.warm(true);
+  const sil = siluetas.get(ctx);
+  sil?.warm(true);
   for (const d of dinos) d.warmShow(true);
   const forzadas = sc.meshes.filter((m) => !m.alwaysSelectAsActiveMesh);
   for (const m of forzadas) m.alwaysSelectAsActiveMesh = true;
@@ -178,6 +206,7 @@ export async function warmUp(ctx: GameContext): Promise<void> {
     for (const m of forzadas) m.alwaysSelectAsActiveMesh = false;
     for (const d of dinos) d.warmShow(false);
     fx?.warm(false);
+    sil?.warm(false);
   }
 }
 

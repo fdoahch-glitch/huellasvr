@@ -1,13 +1,16 @@
-import { Frustum, MeshBuilder, Plane, Quaternion, TransformNode, Vector3, type Mesh } from "@babylonjs/core";
+import { Frustum, MeshBuilder, Plane, Quaternion, TransformNode, Vector3, type AbstractMesh, type Mesh } from "@babylonjs/core";
 import type { DinoAgent, GameContext } from "../context";
 import type { DinoInstance } from "../config";
 import type { Fx } from "./fx";
 import type { InfoCard } from "./card";
 import { dinoStep } from "./steps";
+import { narrar } from "../atmosphere/voz";
+import { getState } from "../controls/state";
 import { GAIT, type HerdState, type HerdWater } from "./herd";
 import { Animator, applyClip, instantiate, loadSpecies, measure, type Model } from "./models";
 import { createPanel, type Panel } from "./panel";
-import { Life } from "./life";
+import { Life, type Mira } from "./life";
+import { rehacerAndar, type Andar } from "./andar";
 import { hyp } from "../world/hyp";
 
 /** Cámara y pirámide de visión, calculadas una vez por cuadro. */
@@ -54,9 +57,11 @@ export interface DinoSys {
   sun: { x: number; z: number; k: number };
   lod: boolean;
   loaded(ok: boolean): void;
+  /** Cuántos animales se están acercando a mirar al jugador. */
+  visitas: number;
 }
 
-interface Variant { model: Model; holder: TransformNode; anim: Animator; life: Life | null }
+interface Variant { model: Model; holder: TransformNode; anim: Animator; life: Life | null; pies: Map<string, TransformNode | null> }
 type State = "idle" | "walk" | "look" | "drink" | "rest";
 const now = (): number => performance.now();
 let ultimaVibra = 0;
@@ -115,7 +120,23 @@ export class Dino implements DinoAgent {
   private sacc = 0;
   private running = false;
   private angDiff = 0;
+  // movimiento con peso: velocidad y giro propios, que suben y bajan según el tamaño
+  private spd = 0;
+  private wy = 0;
+  private andar: Record<string, Andar> | null = null;
+  private escala = 1;
+  private ritmo = 1;
+  private fasePrev = -1;
+  // atención: cuándo mira al jugador
+  private curioso = false;
+  private mirando = false;
+  private tMira = 1 + Math.random() * 3;
+  private mira: Mira = { giro: 0, alza: 0 };
+  private yaNoto = false;
+  private visitando = false;
+  private quiereVer = false;
   private drankStamp = -1;
+  private tSale = 0;
   private curves: Record<string, number[]> | null = null;
 
   private lodN = 0;
@@ -142,6 +163,7 @@ export class Dino implements DinoAgent {
     // La manada tiene individuos algo distintos entre sí (±9 % de tamaño, ±12 % de ritmo); los ejemplares de ficha no cambian.
     const h = hash01(`${def.id}:${def.idx ?? 0}`), h2 = hash01(`${def.id}:${def.idx ?? 0}:v`);
     this.phase = h * 6.283;
+    this.curioso = h2 > 0.5;
     if (def.herd) { this.speedVar = 0.88 + h2 * 0.26; }
     this.length = def.length * (def.herd ? 0.91 + h * 0.18 : 1);
     this.radius = this.length * 0.42 + 0.4;
@@ -155,6 +177,11 @@ export class Dino implements DinoAgent {
     this.root.rotationQuaternion = Quaternion.Identity();
     this.body = new TransformNode(this.root.name + ":body", scene);
     this.body.parent = this.root;
+  }
+
+  /** Rehace la caminata del modelo con las patas fijas al suelo (una vez por archivo). */
+  private rehacer(file: string, model: Model, s: number): ReturnType<typeof rehacerAndar> {
+    return rehacerAndar(file, model, new Vector3(-Math.sin(this.base), 0, Math.cos(this.base)), s, this.length);
   }
 
   private mkLife(model: Model): Life | null {
@@ -183,14 +210,17 @@ export class Dino implements DinoAgent {
       const s = this.length / Math.max(sx, sz);
       // si el cuerpo es largo en X, se gira 90° para que el "frente" quede sobre Z
       this.base = (sx > sz ? Math.PI / 2 : 0) + (d.flip ? Math.PI : 0);
+      this.escala = s;
+      const paso = this.rehacer(d.file, model, s);
+      if (paso) { this.andar = paso.res; this.ritmo = Math.sqrt(paso.ref / this.length); }
       const anim = new Animator(model.clips);
-      if (d.id === "gonkoken") this.curves = this.buildCurves(d.file, model, sy, s);
+      if (d.id === "gonkoken" && !this.andar) this.curves = this.buildCurves(d.file, model, sy, s);
       const holder = new TransformNode(this.root.name + ":h", ctx.scene);
       holder.parent = this.body;
       holder.scaling.setAll(s);
       holder.position.set(-((min.x + max.x) / 2) * s, -min.y * s, -((min.z + max.z) / 2) * s);
       model.root.parent = holder;
-      this.full = { model, holder, anim, life: this.mkLife(model) };
+      this.full = { model, holder, anim, life: this.mkLife(model), pies: new Map() };
       this.height = sy * s;
       this.sizeX = sx * s;
       this.sizeZ = sz * s;
@@ -261,13 +291,14 @@ export class Dino implements DinoAgent {
       const sx = max.x - min.x, sz = max.z - min.z;
       if (lo.clips.size === 0 || (sx > sz) !== fullXLong) { lo.dispose(); return; }
       const s2 = this.length / Math.max(sx, sz);
+      if (this.andar) this.rehacer(d.file.replace("models/", "models/lo_"), lo, s2);
       const holder = new TransformNode(this.root.name + ":hl", ctx.scene);
       holder.parent = this.body;
       holder.scaling.setAll(s2);
       holder.position.set(-((min.x + max.x) / 2) * s2, -min.y * s2, -((min.z + max.z) / 2) * s2);
       lo.root.parent = holder;
       holder.setEnabled(false);
-      this.low = { model: lo, holder, anim: new Animator(lo.clips), life: this.mkLife(lo) };
+      this.low = { model: lo, holder, anim: new Animator(lo.clips), life: this.mkLife(lo), pies: new Map() };
     } catch {
       this.low = null;
     }
@@ -279,6 +310,7 @@ export class Dino implements DinoAgent {
     to.anim.adopt(from.anim);
     from.holder.setEnabled(false);
     to.holder.setEnabled(true);
+    if (this.silu) for (const m of to.model.meshes) m.layerMask = 0x0fffffff | (to === this.silu.v ? this.silu.capa : 0);
     this.isLow = low;
     this.accDt = 0;
   }
@@ -330,10 +362,63 @@ export class Dino implements DinoAgent {
   inspect(): void {
     if (!this.ready) return;
     this.state = "look";
-    this.timer = 8;
+    this.timer = 12;
     this.anim("Neck_Look");
-    this.sys.card.show(this, Math.max(this.sizeX, this.sizeZ));
+    const voz = narrar(this.sys.ctx, this.id);
+    if (!voz || !getState(this.sys.ctx).stereo) this.sys.card.show(this, Math.max(this.sizeX, this.sizeZ));
     this.sys.ctx.events.dispatchEvent(new CustomEvent("dino-inspect", { detail: this.id }));
+  }
+
+  /** Encuentro inicial: aparece ya caminando en (x, z) y cruza hasta (tx, tz). */
+  encuentro(x: number, z: number, tx: number, tz: number): void {
+    const o = this.root.position;
+    this.soltarVisita();
+    o.set(x, this.sys.ctx.terrain.groundY(x, z), z);
+    this.lpx = x; this.lpz = z;
+    this.tx = tx; this.tz = tz;
+    this.heading = Math.atan2(tx - x, tz - z);
+    this.state = "walk";
+    this.goal = null;
+    this.running = false;
+    this.spd = (this.andar?.Walk?.vel ?? 0) * this.escala * this.ritmo;
+    this.tSale = this.tt;
+    this.fasePrev = -1;
+    this.anim("Walk", 0.01);
+    this.settle(0.016);
+  }
+
+  /** ¿Se está dibujando (dentro de la vista)? */
+  get enPantalla(): boolean { return this.visible; }
+
+  private silu: { v: Variant; capa: number } | null = null;
+
+  /** Empieza a proyectar su silueta (silueta.ts): devuelve las mallas que la dibujan y apaga el óvalo. */
+  siluetaIni(capa: number): AbstractMesh[] {
+    const v = this.low ?? this.full;
+    if (!v) return [];
+    this.silu = { v, capa };
+    this.gshadow?.setEnabled(false);
+    return v.model.meshes.filter((m) => m.getTotalVertices() > 0);
+  }
+
+  siluetaFin(): void {
+    const s = this.silu;
+    if (!s) return;
+    this.silu = null;
+    this.gshadow?.setEnabled(true);
+    for (const m of s.v.model.meshes) m.layerMask = 0x0fffffff;
+    if (s.v !== this.v) s.v.holder.setEnabled(false);
+  }
+
+  /** Antes de cada dibujo de la silueta: el modelo liviano copia la pose del que se ve y queda visible solo para la cámara de la sombra. */
+  siluetaPose(): void {
+    const s = this.silu, v = this.v;
+    if (!s || !v) return;
+    const oculto = s.v !== v;
+    if (oculto) { s.v.anim.adopt(v.anim); s.v.holder.setEnabled(true); }
+    for (const m of s.v.model.meshes) m.layerMask = oculto ? s.capa : 0x0fffffff | s.capa;
+    this.root.computeWorldMatrix(true);
+    for (const k of s.v.model.skeletons) k.prepare(true);
   }
 
   closeCard(): void {
@@ -351,7 +436,71 @@ export class Dino implements DinoAgent {
     while (d > Math.PI) d -= 6.283185;
     while (d < -Math.PI) d += 6.283185;
     this.angDiff = Math.abs(d);
-    this.heading += Math.sign(d) * Math.min(Math.abs(d), rate * t);
+    // el giro arranca y frena de a poco: un animal grande tarda más en empezar a girar
+    const meta = Math.max(-rate, Math.min(rate, d * 1.8));
+    this.wy += (meta - this.wy) * Math.min(1, t * (3.6 / Math.sqrt(Math.max(1, this.length))));
+    this.heading += this.wy * t;
+  }
+
+  /** Giro máximo (rad/s): un Atacamatitan de 10 m tarda unos 7 s en dar media vuelta; un Stegouros, menos de 3. */
+  private get giroMax(): number { return 1.5 / Math.sqrt(Math.max(1, this.length)); }
+
+  private soltarVisita(): void {
+    if (!this.visitando) return;
+    this.visitando = false;
+    this.sys.visitas = Math.max(0, this.sys.visitas - 1);
+  }
+
+  /** Nota al jugador: levanta la cabeza, lo sigue con la mirada un rato, vuelve a lo suyo y, si es curioso, se acerca. */
+  private atender(t: number): void {
+    const V = this.sys.view, o = this.root.position, dx = V.x - o.x, dz = V.z - o.z, dist = hyp(dx, dz), L = this.length;
+    let g = Math.atan2(dx, dz) - this.heading;
+    while (g > Math.PI) g -= 6.283185;
+    while (g < -Math.PI) g += 6.283185;
+    this.mira.giro = g;
+    this.mira.alza = Math.atan2(this.sys.ctx.camera.globalPosition.y - (o.y + this.height * 0.85), Math.max(1, dist - L * 0.45));
+    const puede = (this.state === "look" || (dist < 12 + L * 1.3 && Math.abs(g) < 2.2)) && !this.running;
+    if (this.state === "look") { this.mirando = true; return; }
+    if (!puede) { this.mirando = false; return; }
+    this.tMira -= t;
+    if (!this.yaNoto) {
+      this.yaNoto = true;
+      this.mirando = true;
+      this.tMira = 4 + Math.random() * 3;
+      if (this.state === "idle") this.timer = Math.max(this.timer, 2.5 + Math.random() * 2);
+      if (this.curioso && this.def.herd && this.sys.visitas < 2) this.quiereVer = true;
+      return;
+    }
+    if (this.tMira <= 0) {
+      this.mirando = !this.mirando;
+      this.tMira = this.mirando ? 3 + Math.random() * 4 : 5 + Math.random() * 9;
+    }
+  }
+
+  /** Huella, polvo, sonido y temblor en el instante y el lugar exactos en que se posa cada pata. */
+  private pisar(v: Variant, dist: number): void {
+    const c = v.anim.cur, A = c ? this.andar?.[c.clip.name] : undefined;
+    if (!c || !A || c.clip.duration <= 0) return;
+    const f = c.time / c.clip.duration, p = this.fasePrev;
+    this.fasePrev = f;
+    if (p < 0 || p === f) return;
+    const sys = this.sys, ctx = sys.ctx, L = this.length;
+    if (!sys.fx.ready || dist > 30 + L * 5) return;
+    for (const pata of A.patas) {
+      const antes = (p - pata.fase + 1) % 1, ahora = (f - pata.fase + 1) % 1;
+      if (ahora >= antes) continue;   // todavía no completa su vuelta
+      let n = v.pies.get(pata.foot);
+      if (n === undefined) { n = (v.model.root.getDescendants(false, (x) => x.name.endsWith(":" + pata.foot))[0] as TransformNode | undefined) ?? null; v.pies.set(pata.foot, n); }
+      if (!n) continue;
+      n.computeWorldMatrix(true);
+      const q = n.getAbsolutePosition(), gy = ctx.terrain.groundY(q.x, q.z);
+      if (L >= 1.5) dinoStep(ctx, q.x, gy, q.z, L, this.running, dist);
+      if (dist > 26) continue;
+      sys.fx.print(q.x, gy, q.z, this.heading, Math.max(0.16, L * 0.062));
+      if (L >= 3 && (this.running || Math.random() < 0.5)) sys.fx.dust(q.x, gy, q.z, Math.max(0.3, L * 0.07));
+      // Háptica: un golpe corto en el celular cuando un dinosaurio grande pisa cerca (solo Android; no hace nada en otros).
+      if (L >= 7 && dist < 14 && now() - ultimaVibra > 450) { ultimaVibra = now(); try { navigator.vibrate?.(Math.min(40, 12 + L)); } catch { /* sin vibración */ } }
+    }
   }
 
   update(t: number): void {
@@ -374,7 +523,8 @@ export class Dino implements DinoAgent {
         const v = this.v;
         if (v) {
           v.anim.update(this.accDt);
-          v.life?.apply(this.accDt, this.state === "walk", this.running, L);
+          v.life?.apply(this.accDt, this.state === "walk", this.running, L, this.mirando ? this.mira : null);
+          if (this.state === "walk") this.pisar(v, dd);
         }
         this.accDt = 0;
       }
@@ -394,7 +544,7 @@ export class Dino implements DinoAgent {
       const mdx = o.x - this.lpx, mdz = o.z - this.lpz, md = hyp(mdx, mdz);
       this.lpx = o.x;
       this.lpz = o.z;
-      if (sys.fx.ready && md > 0.002 && md < 2) {
+      if (!this.andar && sys.fx.ready && md > 0.002 && md < 2) {
         const gy = ctx.terrain.groundY(o.x, o.z), ang = Math.atan2(mdx, mdz);
         this.acc += md;
         this.dacc += md;
@@ -417,14 +567,16 @@ export class Dino implements DinoAgent {
       }
     }
 
+    this.atender(t);
     const rp = ctx.rig.position, d = this.def, H = ctx.world.herd, HS = sys.herd;
     if (this.state === "look") {
-      this.turnTo(Math.atan2(V.x - o.x, V.z - o.z), t, 2.2);
+      // el cuerpo solo gira si el jugador quedó muy atrás; si no, basta con el cuello
+      if (Math.abs(this.mira.giro) > 1.2 || Math.abs(this.wy) > 0.05) this.turnTo(Math.abs(this.mira.giro) > 0.9 ? Math.atan2(V.x - o.x, V.z - o.z) : this.heading, t, this.giroMax * 0.7);
       this.timer -= t;
       if (this.timer <= 0) { this.state = "idle"; this.timer = 1.5; this.anim("Idle"); }
     } else if (this.state === "drink") {
       const W = sys.water;
-      if (W) this.turnTo(W.fdx !== undefined && W.fdz !== undefined ? Math.atan2(W.fdx, W.fdz) : Math.atan2(W.x - o.x, W.z - o.z), t, 1.2);
+      if (W) this.turnTo(W.fdx !== undefined && W.fdz !== undefined ? Math.atan2(W.fdx, W.fdz) : Math.atan2(W.x - o.x, W.z - o.z), t, this.giroMax * 0.8);
       this.timer -= t;
       if (this.timer <= 0) { this.state = "idle"; this.timer = 1 + Math.random() * 2; this.anim("Idle"); }
     } else if (this.state === "rest") {
@@ -440,7 +592,16 @@ export class Dino implements DinoAgent {
         this.running = false;
         if (d.herd && H) {
           const W = sys.water, n = HS.count, id = d.idx ?? 0;
-          if (HS.mode !== "drink" && (id % 3 === 0 || d.young || (id % 4 === 1 && HS.mode === "rest")) && Math.random() < 0.65) {
+          if (this.quiereVer) {
+            // curiosidad: lo vio, lo miró un rato y se acerca (dos a la vez como máximo)
+            this.quiereVer = false;
+            this.visitando = true;
+            sys.visitas++;
+            const b = Math.atan2(o.x - rp.x, o.z - rp.z) + (Math.random() - 0.5) * 0.9, rd = 3 + L * 0.5;
+            this.goal = "visit";
+            this.tx = rp.x + Math.sin(b) * rd;
+            this.tz = rp.z + Math.cos(b) * rd;
+          } else if (HS.mode !== "drink" && (id % 3 === 0 || d.young || (id % 4 === 1 && HS.mode === "rest")) && Math.random() < 0.65) {
             const b = Math.random() * 6.283, rd = 3.2 + L * 0.45 + Math.random() * 3;
             this.goal = "visit";
             this.tx = rp.x + Math.cos(b) * rd;
@@ -478,30 +639,40 @@ export class Dino implements DinoAgent {
         }
         if (!ctx.terrain.terrainOK(this.tx, this.tz)) { this.tx = this.homeX; this.tz = this.homeZ; }
         this.state = "walk";
-        this.anim(this.running ? "Run" : "Walk");
+        this.tSale = this.tt;
+        this.fasePrev = -1;
+        this.anim(this.running ? "Run" : "Walk", 0.35 + L * 0.03);
       }
     } else if (this.state === "walk") {
       const dx = this.tx - o.x, dz = this.tz - o.z, dist = hyp(dx, dz);
-      if (dist < 0.25 || (this.goal === "drink" && dist < 0.9)) {
+      const G = GAIT[d.id] ?? { walk: 0.1, run: 0.3 };
+      // paso con ritmo irregular: cada individuo oscila lento (±7 %) alrededor de su velocidad propia
+      const sv = this.speedVar * (1 + 0.07 * Math.sin(this.tt * 0.8 + this.phase) + 0.03 * Math.sin(this.tt * 2.3 + this.phase * 3));
+      const A = this.andar?.[this.running ? "Run" : "Walk"];
+      const base = A ? A.vel * this.escala * this.ritmo : L * (this.running ? G.run : G.walk);   // m/s con la animación a velocidad 1
+      const rGiro = base / this.giroMax;   // radio de la curva: no puede alcanzar un punto que quede dentro
+      const llega = this.andar ? Math.max(0.35, L * 0.12) : 0.25;
+      if (dist < llega || (this.goal === "drink" && dist < 0.9) || (dist < rGiro * 1.3 && this.angDiff > 0.9 && this.tt - this.tSale > 3)) {
+        this.soltarVisita();
         if (this.goal === "drink") {
           this.state = "drink";
           this.timer = 7 + Math.random() * 7;
           this.drankStamp = HS.stamp;
           this.anim("Neck_Look");
         } else {
+          if (this.goal === "visit") { this.mirando = true; this.tMira = 5 + Math.random() * 4; }
           this.state = "idle";
           this.timer = 3 + Math.random() * 5;
           this.anim("Idle");
         }
         this.running = false;
       } else {
-        this.turnTo(Math.atan2(dx, dz), t, 1.4);
-        const G = GAIT[d.id] ?? { walk: 0.1, run: 0.3 };
-        // paso con ritmo irregular: cada individuo oscila lento (±7 %) alrededor de su velocidad propia
-        const sv = this.speedVar * (1 + 0.07 * Math.sin(this.tt * 0.8 + this.phase) + 0.03 * Math.sin(this.tt * 2.3 + this.phase * 3));
-        const nat = L * (this.running ? G.run : G.walk) * sv;
-        const ts = this.angDiff < 0.6 ? 1 : 0.45;
-        const speed = nat * ts;
+        this.turnTo(Math.atan2(dx, dz), t, this.giroMax * (this.running ? 1.4 : 1));
+        // arranca y frena con inercia (más lento cuanto más grande) y afloja el paso en las curvas cerradas
+        const meta = base * sv * (this.angDiff < 0.5 ? 1 : Math.max(0.45, 1.15 - this.angDiff * 0.35)) * (this.goal === "flee" ? 1 : Math.min(1, 0.3 + dist / (1 + L * 0.35)));
+        const ac = (base / (0.45 + L * 0.11)) * t;
+        this.spd += Math.max(-ac * 1.6, Math.min(ac, meta - this.spd));
+        const speed = this.spd;
         const nx = o.x + Math.sin(this.heading) * speed * t, nz = o.z + Math.cos(this.heading) * speed * t, lim = L * 0.5 + 1.3;
         const dn = hyp(nx - rp.x, nz - rp.z);
         if (dn < lim && dn < hyp(o.x - rp.x, o.z - rp.z)) {
@@ -510,14 +681,18 @@ export class Dino implements DinoAgent {
           this.timer = 2 + Math.random() * 3;
           this.anim("Neck_Look");
           this.running = false;
+          this.mirando = true;
+          this.tMira = 4;
+          this.soltarVisita();
           return this.settle(t);
         }
         o.x = nx;
         o.z = nz;
         const c = this.cur;
-        if (c) c.timeScale = ts * sv * (!this.running && G.walkRev ? -1 : 1);
+        if (c) c.timeScale = A ? (speed / base) * this.ritmo : (speed / base) * (!this.running && G.walkRev ? -1 : 1);
       }
     }
+    if (this.state !== "walk") { this.spd = Math.max(0, this.spd - t * 2); if (this.state !== "look" && this.state !== "drink") this.wy *= Math.max(0, 1 - t * 4); }
     this.settle(t);
   }
 
@@ -569,6 +744,9 @@ export class Dino implements DinoAgent {
     this.goal = "flee";
     this.running = true;
     this.state = "walk";
+    this.tSale = this.tt;
+    this.fasePrev = -1;
+    this.soltarVisita();
     this.anim("Run");
     if (Math.random() < 0.4) this.roar(1.2);
   }
@@ -599,6 +777,8 @@ export class Dino implements DinoAgent {
 
   dispose(): void {
     this.disposed = true;
+    this.ready = false;
+    this.soltarVisita();
     this.tag?.dispose();
     this.full?.model.dispose();
     this.low?.model.dispose();
