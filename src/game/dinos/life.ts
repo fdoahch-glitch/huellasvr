@@ -16,6 +16,9 @@ interface Bone {
   lastDelta: Quaternion | null;
 }
 
+/** Hacia dónde está el jugador respecto del cuerpo: giro (rad, hacia la izquierda +) y altura (rad). */
+export interface Mira { giro: number; alza: number }
+
 const UP = new Vector3(0, 1, 0);
 const q1 = new Quaternion();
 const q2 = new Quaternion();
@@ -90,6 +93,7 @@ export class Life {
       if (f.lengthSquared() > 1e-8) side = Vector3.Cross(UP, f.normalize()).normalize();
     }
     neck.forEach((n, i) => this.neck.push(mk(n, side, 1 / neck.length + i * 0.0)));
+    for (const b of this.neck) b.axis2 = parentAxis(b.node, UP);
     // sentido hacia delante del animal (base del cuello → cabeza), para saber qué signo sube o baja la punta
     const fwd = new Vector3(-side.z, 0, side.x);
     if (head) { this.head = mk(head, side, 1); this.head.axis2 = parentAxis(head, UP); this.head.up = upSign(this.head, fwd); }
@@ -100,6 +104,9 @@ export class Life {
   /** Inicia el bramido: mandíbula abierta y cabeza algo levantada durante `s` segundos. */
   roar(s: number): void { this.roarT = s; this.rt = s; }
   private rt = 1;
+  private mK = 0;
+  private mY = 0;
+  private mP = 0;
 
   private rot(b: Bone, ang: number, ang2 = 0): void {
     const q = b.node.rotationQuaternion;
@@ -117,7 +124,7 @@ export class Life {
   }
 
   /** Aplica la capa. `dt`: segundos desde la última aplicación; `moving`: caminando/corriendo; `size`: largo (m). */
-  apply(dt: number, moving: boolean, running: boolean, size: number): void {
+  apply(dt: number, moving: boolean, running: boolean, size: number, mira: Mira | null = null): void {
     this.t += dt;
     const t = this.t, ph = this.phase, vg = this.vigor;
     // 1 quieto → 0 en marcha (suave)
@@ -135,14 +142,19 @@ export class Life {
     // respiración: cuello sube y baja lento; se acelera un poco al correr
     const br = Math.sin(t * (running ? 2.6 : 1.1 * (0.8 + vg * 0.2)) + ph);
     const nN = this.neck.length;
-    for (let i = 0; i < nN; i++) this.rot(this.neck[i], 0.022 * br * this.neck[i].w * 1.3 * (0.7 + 0.3 * calm));
+    // mirar al jugador: el cuello reparte el giro entre sus huesos y la cabeza pone el resto; lento en los grandes
+    const vel = Math.min(1, dt * (4.2 / Math.sqrt(Math.max(1.5, size))));
+    this.mK += ((mira ? 1 : 0) - this.mK) * vel;
+    if (mira) { this.mY += (Math.max(-1.25, Math.min(1.25, mira.giro)) - this.mY) * vel; this.mP += (Math.max(-0.35, Math.min(0.4, mira.alza)) - this.mP) * vel; }
+    const giro = this.mY * this.mK;
+    for (let i = 0; i < nN; i++) this.rot(this.neck[i], 0.022 * br * this.neck[i].w * 1.3 * (0.7 + 0.3 * calm), giro * 0.72 / nN);
     // cabeza: miradas ocasionales a los lados cuando está quieta
     this.glanceT -= dt;
     if (this.glanceT <= 0) {
       this.glanceT = 3 + Math.random() * 6;
       this.glanceTo = Math.random() < 0.3 ? 0 : (Math.random() - 0.5) * 0.9;
     }
-    this.glance += ((moving ? 0 : this.glanceTo) - this.glance) * Math.min(1, dt * 1.6);
+    this.glance += ((moving || mira ? 0 : this.glanceTo) - this.glance) * Math.min(1, dt * 1.6);
     // bramido: la cabeza se alza y la mandíbula se abre
     let pitch = 0;
     let jawOpen = 0.02 + 0.02 * Math.max(0, br);
@@ -152,7 +164,7 @@ export class Life {
       jawOpen = 0.02 + 0.45 * Math.min(1, k * 1.8);
       pitch = 0.22 * k;
     }
-    if (this.head) this.rot(this.head, pitch * this.head.up, this.glance * 0.9);
+    if (this.head) this.rot(this.head, (pitch + this.mP * this.mK * 0.8) * this.head.up, this.glance * 0.9 + giro * (nN ? 0.28 : 0.6));
     if (this.jaw) this.rot(this.jaw, -jawOpen * this.jaw.up);
   }
 }

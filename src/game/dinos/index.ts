@@ -76,6 +76,7 @@ export async function setupDinos(ctx: GameContext): Promise<void> {
     get card() { return card; },
     sun: sunShadow(ctx.world.sun.pos),
     lod: params.get("lod") !== "0",
+    visitas: 0,
     loaded() {
       loaded++;
       events.dispatchEvent(new CustomEvent("dino-loaded", { detail: { loaded, total } }));

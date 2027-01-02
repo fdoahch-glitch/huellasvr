@@ -18,6 +18,7 @@ import { parseSun } from "../createContext";
 import { atmosState } from "./state";
 import { CONTRASTE_BASE, SAT_BASE } from "./paletas";
 import { hyp } from "../world/hyp";
+import { panoramaEntorno } from "../world/cielos";
 import { setupBloom } from "./bloom";
 
 /** Exposicion de three.js (1.7) -> Babylon: three divide por 0.6 dentro de su ACES. */
@@ -74,7 +75,7 @@ export async function setupRealism(ctx: GameContext): Promise<void> {
   if (world.panorama) {
     try {
       const movil = /Android|iPhone|iPad|Mobi/i.test(navigator.userAgent);
-      envTex = new EquiRectangularCubeTexture(ctx.asset(world.panorama), scene, movil ? 64 : 128);
+      envTex = new EquiRectangularCubeTexture(ctx.asset(panoramaEntorno(ctx)!), scene, movil ? 64 : 128);
       if (movil) {
         // Celular (Mali): la luz de entorno en los 60 materiales PBR costaba ~12 fps en la prueba de rendimiento.
         // Solo el agua conserva el reflejo del entorno; el resto se compensa con un poco más de luz ambiente.

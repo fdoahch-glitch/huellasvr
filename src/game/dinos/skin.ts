@@ -1,6 +1,7 @@
 import { Color3, EquiRectangularCubeTexture, PBRMaterial, type AssetContainer, type BaseTexture } from "@babylonjs/core";
 import type { GameContext } from "../context";
 import { tinteLuz } from "../atmosphere/paletas";
+import { panoramaEntorno } from "../world/cielos";
 import { esMovil } from "../world/blenderWorld";
 
 /* ---------- Piel de dinosaurio ----------
@@ -21,7 +22,7 @@ function entornoDinos(ctx: GameContext): BaseTexture | null {
   let t = envPorEscena.get(ctx.scene);
   if (!t) {
     try {
-      t = new EquiRectangularCubeTexture(ctx.asset(ctx.world.panorama), ctx.scene, 64);
+      t = new EquiRectangularCubeTexture(ctx.asset(panoramaEntorno(ctx)!), ctx.scene, 64);
       envPorEscena.set(ctx.scene, t);
       const e = t;
       ctx.onDispose(() => { e.dispose(); envPorEscena.delete(ctx.scene); });
