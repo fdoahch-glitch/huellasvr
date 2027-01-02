@@ -16,6 +16,7 @@
 import type { GameContext } from "../context";
 import { parseSun } from "../createContext";
 import { atmosState } from "./state";
+import { CONTRASTE_BASE, SAT_BASE } from "./paletas";
 import { hyp } from "../world/hyp";
 import { setupBloom } from "./bloom";
 
@@ -32,10 +33,10 @@ export async function setupRealism(ctx: GameContext): Promise<void> {
   ipc.toneMappingEnabled = true;
   ipc.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_ACES;
   ipc.exposure = EXPOSURE;
-  // Corrección de color barata (se calcula dentro del mismo shader): más contraste y color para que el paisaje se vea vivo
-  ipc.contrast = 1.16;
+  // Corrección de color barata (se calcula dentro del mismo shader): contraste y saturación contenidos para que se vea natural (paletas.ts)
+  ipc.contrast = CONTRASTE_BASE;
   const cc = new ColorCurves();
-  cc.globalSaturation = 24;
+  cc.globalSaturation = SAT_BASE;
   ipc.colorCurves = cc;
   ipc.colorCurvesEnabled = true;
   // Viñeta suave (en el mismo shader, casi sin costo): oscurece los bordes y centra la mirada. Se apaga en el modo visor

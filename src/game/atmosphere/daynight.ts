@@ -1,7 +1,7 @@
 import { Color3, Material, Mesh, MeshBuilder, StandardMaterial, TransformNode, VertexBuffer, VertexData } from "@babylonjs/core";
 import type { GameContext, TimeOfDay } from "../context";
 import { atmosState, canvasTexture, makeCanvas, mulberry32, unlitMaterial } from "./state";
-import { gradoObjetivo, SIN_GRADO, type Gradacion } from "./paletas";
+import { gradoObjetivo, SAT_BASE, SIN_GRADO, type Gradacion } from "./paletas";
 import { actualizarTinteDinos } from "../dinos/skin";
 
 interface TodDef {
@@ -179,7 +179,7 @@ export async function setupDayNight(ctx: GameContext): Promise<void> {
     cc.highlightsHue = gradoActual.luces.h; cc.highlightsDensity = gradoActual.luces.d;
     cc.shadowsHue = gradoActual.sombras.h; cc.shadowsDensity = gradoActual.sombras.d;
     cc.globalHue = gradoActual.global.h; cc.globalDensity = gradoActual.global.d;
-    cc.globalSaturation = 24 + gradoActual.sat;
+    cc.globalSaturation = SAT_BASE + gradoActual.sat;
     cc.globalExposure = gradoActual.exp * 100;
   };
   const rainFog = hex("#5d646b");

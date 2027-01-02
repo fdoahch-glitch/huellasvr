@@ -4,6 +4,11 @@ import type { TimeOfDay } from "../context";
    Todo esto vive en el mismo shader de postproceso de imagen que ya se ejecutaba (curvas de color de Babylon): cambiar sus
    números no agrega shaders, pasadas ni texturas, así que no cuesta nada de GPU. */
 
+/** Color natural: saturación y contraste base de todos los mundos. ?color=vivo vuelve al aspecto anterior (+24 y 1,16) para comparar. */
+const VIVO = new URLSearchParams(location.search).get("color") === "vivo";
+export const SAT_BASE = VIVO ? 24 : -14;
+export const CONTRASTE_BASE = VIVO ? 1.16 : 1.05;
+
 /** Un tinte: matiz (grados) y densidad (-100..100). Densidad 0 = sin efecto. */
 export interface Tinte { h: number; d: number }
 
@@ -14,7 +19,7 @@ export interface Gradacion {
   sombras: Tinte;
   /** Tinte global, muy suave. */
   global: Tinte;
-  /** Saturación global (suma a la base del juego, que es +24). */
+  /** Saturación global (suma a la base, SAT_BASE). */
   sat: number;
   /** Exposición global relativa (0 = igual). */
   exp: number;
@@ -24,7 +29,7 @@ export const SIN_GRADO: Gradacion = { luces: { h: 40, d: 0 }, sombras: { h: 220,
 
 /** Gradación fija de cada mundo: el desierto de Atacama es cálido y dorado; Aysén y la Patagonia, fríos y azulados. */
 export const GRADO_MUNDO: Record<string, Gradacion> = {
-  atacamatitan: { luces: { h: 38, d: 26 }, sombras: { h: 14, d: 16 }, global: { h: 32, d: 5 }, sat: 4, exp: 0.02 },
+  atacamatitan: { luces: { h: 38, d: 26 }, sombras: { h: 14, d: 16 }, global: { h: 32, d: 5 }, sat: -10, exp: 0.02 },
   arackar: { luces: { h: 40, d: 20 }, sombras: { h: 20, d: 12 }, global: { h: 34, d: 4 }, sat: 2, exp: 0.01 },
   patagonia: { luces: { h: 205, d: 7 }, sombras: { h: 218, d: 16 }, global: { h: 205, d: 3 }, sat: -2, exp: 0 },
   stegouros: { luces: { h: 195, d: 8 }, sombras: { h: 220, d: 15 }, global: { h: 200, d: 3 }, sat: -2, exp: 0 },

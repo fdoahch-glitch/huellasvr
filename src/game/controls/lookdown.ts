@@ -3,6 +3,7 @@ import type { GameContext, Hotspot, TimeOfDay } from "../context";
 import { setTimeOfDay, toggleRain } from "../atmosphere";
 import { eyePos, forward3, getState } from "./state";
 import { iniciarPruebaVisor, pruebaVisor } from "../shell/visorPerf";
+import { cambiarSeparacion, nombreCurva, separacion, siguienteCurva } from "./optica";
 import { hyp } from "../world/hyp";
 
 /** Mirar hacia abajo muestra «Volver al inicio», la hora del día (amanecer, día, atardecer, noche) y lluvia sí/no.
@@ -26,9 +27,14 @@ export async function setupLookDown(ctx: GameContext): Promise<void> {
     { id: "rain", label: "", w: 1, row: 2, col: 0, cols: 1, secs: 1.6, run: () => { toggleRain(ctx); }, active: () => ctx.env.rainOn },
     // solo en el visor (en pantalla normal ya están el botón del visor y el de rendimiento del HUD)
     { id: "normal", label: "↩ Volver a normal", w: 1, row: 3, col: 0, cols: 2, secs: 2.2, run: () => st.exit(), vrOnly: true },
-    { id: "perf", label: "📊 Probar rendimiento", w: 1, row: 3, col: 1, cols: 2, secs: 2.2, run: () => { void iniciarPruebaVisor(ctx); }, active: () => pruebaVisor.activa(), vrOnly: true }
+    { id: "perf", label: "📊 Probar rendimiento", w: 1, row: 3, col: 1, cols: 2, secs: 2.2, run: () => { void iniciarPruebaVisor(ctx); }, active: () => pruebaVisor.activa(), vrOnly: true },
+    // ajuste de las lentes del casco: cada casco para celular las trae a distinta distancia
+    { id: "lenMenos", label: "➖ Juntar", w: 1, row: 4, col: 0, cols: 4, secs: 1.1, run: () => cambiarSeparacion(-1), vrOnly: true },
+    { id: "lenMm", label: "", w: 1, row: 4, col: 1, cols: 4, secs: 1.6, run: () => cambiarSeparacion(63 - separacion()), vrOnly: true },
+    { id: "lenMas", label: "➕ Separar", w: 1, row: 4, col: 2, cols: 4, secs: 1.1, run: () => cambiarSeparacion(1), vrOnly: true },
+    { id: "lenCurva", label: "", w: 1, row: 4, col: 3, cols: 4, secs: 1.6, run: siguienteCurva, vrOnly: true }
   ];
-  const labelOf = (d: BtnDef): string => (d.id === "perf" ? (pruebaVisor.etiqueta() || d.label) : d.id === "rain" ? (ctx.env.rainOn ? "🌧 Con lluvia" : "☁ Sin lluvia") : d.label);
+  const labelOf = (d: BtnDef): string => (d.id === "lenMm" ? `Lentes ${separacion()} mm` : d.id === "lenCurva" ? `Curva ${nombreCurva()}` : d.id === "perf" ? (pruebaVisor.etiqueta() || d.label) : d.id === "rain" ? (ctx.env.rainOn ? "🌧 Con lluvia" : "☁ Sin lluvia") : d.label);
 
   /* ---------- Panel HTML (pantalla normal) ---------- */
   const el = document.createElement("div");

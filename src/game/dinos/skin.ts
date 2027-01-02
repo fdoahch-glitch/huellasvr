@@ -53,6 +53,7 @@ export function actualizarTinteDinos(ctx: GameContext, sol: Color3, hemi: Color3
    ?contraste=0 lo apaga. */
 const CONTRASTE: Record<string, [number, number, number]> = {
   arackar: [0.4, 0.5, 0.48],
+  gonkoken: [0.5, 0.5, 0.44],   // salía casi blanco
   atacamatitan: [0.46, 0.62, 0.66],
   stegouros: [0.4, 0.54, 0.64]
 };

@@ -12,6 +12,8 @@ export interface ControlState {
   magic: boolean;
   dev: { alpha: number; beta: number; gamma: number } | null;
   stereo: boolean;
+  /** Traslado de los ojos por el cuello (solo en el visor; cero fuera de él). */
+  ojo: Vector3;
   sensorOk: boolean;
   sensorLast: number;
   sensorSkipped: boolean;
@@ -29,7 +31,7 @@ export function getState(ctx: GameContext): ControlState {
   let s = states.get(ctx);
   if (!s) {
     s = {
-      yaw: 0, pitch: 0, magic: true, dev: null, stereo: false,
+      yaw: 0, pitch: 0, magic: true, dev: null, stereo: false, ojo: new Vector3(),
       sensorOk: false, sensorLast: 0, sensorSkipped: false, gazeGround: null,
       fixPR: () => undefined, enter: async () => undefined, exit: () => undefined
     };
@@ -72,7 +74,7 @@ export function forward3(ctx: GameContext, out: Vector3): Vector3 {
 
 /** Posición del ojo en el mundo (rig + altura de cámara; el rig no gira). */
 export function eyePos(ctx: GameContext, out: Vector3): Vector3 {
-  return out.copyFrom(ctx.rig.position).addInPlace(ctx.camera.position);
+  return out.copyFrom(ctx.rig.position).addInPlace(ctx.camera.position).addInPlace(getState(ctx).ojo);
 }
 
 /** Intersección del rayo con el suelo (por marcha de rayo sobre groundY). */
