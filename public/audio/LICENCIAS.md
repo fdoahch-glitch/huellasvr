@@ -13,8 +13,9 @@ Se recortó, se filtró, se convirtió a mono y se comprimió a MP3 (ver `script
 | respira_a | "breathing tired" (mikeask), https://opengameart.org/content/breathing-tired, filtrada y en bucle; se baja de tono para animales grandes | CC0 |
 | respira_b | "Horror Breathing" (primbal), https://opengameart.org/content/horror-breathing, filtrada y en bucle | CC0 |
 | tierra | "Different steps on wood, stone, leaves, gravel and mud" (TinyWorlds), https://opengameart.org/content/different-steps-on-wood-stone-leaves-gravel-and-mud : mud02, leaves01, leaves02, gravel, stone01 | CC0 |
+| voz/*.mp3 (narración) | Voz sintetizada con Piper, modelo es_MX-ald-medium (https://huggingface.co/rhasspy/piper-voices): conjunto de datos de voz con licencia Unlicense y modelo base rdh en CC0. Textos propios del proyecto | Dominio público |
 | chapoteo | "6 short water splashes" (ezw), https://opengameart.org/content/6-short-water-splashes | CC0 |
 
 Los rugidos son de criaturas de fantasía: no existen grabaciones de dinosaurios. Se usan graves y se bajan de tono según el tamaño del animal.
 
-Todo se mezcla en el juego con grabaciones: no hay ningún sonido generado por código. Script de respiración, tierra y chapoteo: `scripts/audio/build_espacial.py`.
+Todo se mezcla en el juego con grabaciones: ningún sonido de ambiente, pisada o rugido se genera por código; la única voz sintetizada es la narración. Script de respiración, tierra y chapoteo: `scripts/audio/build_espacial.py`.

@@ -1,5 +1,6 @@
 import { Constants, Effect, PostProcess, Texture, type Camera } from "@babylonjs/core";
 import { GLSL_LENTE, type Optica } from "./optica";
+import { brilloActivo, GLSL_BRILLO, prepararBrillo } from "../atmosphere/brillo";
 
 /**
  * Nitidez del modo visor. En el visor cada ojo se dibuja con pocos píxeles (≈0,9–1,4 MP en total) y la lente los agranda,
@@ -20,6 +21,7 @@ varying vec2 vUV;
 uniform sampler2D textureSampler;
 uniform vec2 uTex;
 ${GLSL_LENTE}
+${GLSL_BRILLO}
 void main(void){
   vec2 q = lente(vUV);
   vec2 p = q * uTex;
@@ -39,7 +41,7 @@ void main(void){
          + texture2D(textureSampler, vec2(t3.x, t12.y)).rgb * (w3.x * wm.y)
          + texture2D(textureSampler, vec2(t12.x, t3.y)).rgb * (wm.x * w3.y);
   float wt = wm.x * w0.y + w0.x * wm.y + wm.x * wm.y + w3.x * wm.y + wm.x * w3.y;
-  gl_FragColor = vec4(clamp(r / wt, 0.0, 1.0) * dentro(q), 1.0);
+  gl_FragColor = vec4(brillo(clamp(r / wt, 0.0, 1.0), q) * dentro(q), 1.0);
 }`;
 
 const FRAG = `
@@ -107,11 +109,11 @@ export function crearNitidez(cam: Camera, lente: () => { o: Optica; lado: -1 | 1
   };
   let up: PostProcess | null = null;
   if (r < 0.999) {
-    up = new PostProcess("escalador", "huellasEscalador", ["uTex", "uLente", "uTan"], null, r, cam,
+    up = new PostProcess("escalador", "huellasEscalador", ["uTex", "uLente", "uTan", "uBrillo"], null, r, cam,
       Texture.BILINEAR_SAMPLINGMODE, undefined, false, null, Constants.TEXTURETYPE_UNSIGNED_BYTE);
     const u = up;
     u.adaptScaleToCurrentViewport = true;
-    u.onApplyObservable.add((e) => { e.setFloat2("uTex", u.width, u.height); ponerLente(e); });
+    u.onApplyObservable.add((e) => { e.setFloat2("uTex", u.width, u.height); ponerLente(e); e.setFloat("uBrillo", brilloActivo() && !lite && prepararBrillo(u) ? 0.3 : 0); });
     out.push(u);
   }
   const pp = new PostProcess("nitidez", "huellasNitidez", ["uPx", "uSharp", "uLente", "uTan"], null, 1, cam,

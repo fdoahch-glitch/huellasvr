@@ -35,7 +35,7 @@ export function dinoStep(ctx: GameContext, x: number, y: number, z: number, L: n
   out.gain.value = 1;
   if (new URLSearchParams(location.search).get("audio3d") !== "0") {
     const pn = C.createPanner();
-    pn.panningModel = "equalpower";
+    pn.panningModel = dist < 18 ? "HRTF" : "equalpower";   // de cerca se ubica con los dos oídos (detrás, al lado, arriba)
     pn.distanceModel = "linear";
     pn.refDistance = 4;
     pn.maxDistance = reach;

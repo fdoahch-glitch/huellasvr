@@ -1,9 +1,11 @@
-import { Frustum, MeshBuilder, Plane, Quaternion, TransformNode, Vector3, type Mesh } from "@babylonjs/core";
+import { Frustum, MeshBuilder, Plane, Quaternion, TransformNode, Vector3, type AbstractMesh, type Mesh } from "@babylonjs/core";
 import type { DinoAgent, GameContext } from "../context";
 import type { DinoInstance } from "../config";
 import type { Fx } from "./fx";
 import type { InfoCard } from "./card";
 import { dinoStep } from "./steps";
+import { narrar } from "../atmosphere/voz";
+import { getState } from "../controls/state";
 import { GAIT, type HerdState, type HerdWater } from "./herd";
 import { Animator, applyClip, instantiate, loadSpecies, measure, type Model } from "./models";
 import { createPanel, type Panel } from "./panel";
@@ -308,6 +310,7 @@ export class Dino implements DinoAgent {
     to.anim.adopt(from.anim);
     from.holder.setEnabled(false);
     to.holder.setEnabled(true);
+    if (this.silu) for (const m of to.model.meshes) m.layerMask = 0x0fffffff | (to === this.silu.v ? this.silu.capa : 0);
     this.isLow = low;
     this.accDt = 0;
   }
@@ -359,10 +362,63 @@ export class Dino implements DinoAgent {
   inspect(): void {
     if (!this.ready) return;
     this.state = "look";
-    this.timer = 8;
+    this.timer = 12;
     this.anim("Neck_Look");
-    this.sys.card.show(this, Math.max(this.sizeX, this.sizeZ));
+    const voz = narrar(this.sys.ctx, this.id);
+    if (!voz || !getState(this.sys.ctx).stereo) this.sys.card.show(this, Math.max(this.sizeX, this.sizeZ));
     this.sys.ctx.events.dispatchEvent(new CustomEvent("dino-inspect", { detail: this.id }));
+  }
+
+  /** Encuentro inicial: aparece ya caminando en (x, z) y cruza hasta (tx, tz). */
+  encuentro(x: number, z: number, tx: number, tz: number): void {
+    const o = this.root.position;
+    this.soltarVisita();
+    o.set(x, this.sys.ctx.terrain.groundY(x, z), z);
+    this.lpx = x; this.lpz = z;
+    this.tx = tx; this.tz = tz;
+    this.heading = Math.atan2(tx - x, tz - z);
+    this.state = "walk";
+    this.goal = null;
+    this.running = false;
+    this.spd = (this.andar?.Walk?.vel ?? 0) * this.escala * this.ritmo;
+    this.tSale = this.tt;
+    this.fasePrev = -1;
+    this.anim("Walk", 0.01);
+    this.settle(0.016);
+  }
+
+  /** ¿Se está dibujando (dentro de la vista)? */
+  get enPantalla(): boolean { return this.visible; }
+
+  private silu: { v: Variant; capa: number } | null = null;
+
+  /** Empieza a proyectar su silueta (silueta.ts): devuelve las mallas que la dibujan y apaga el óvalo. */
+  siluetaIni(capa: number): AbstractMesh[] {
+    const v = this.low ?? this.full;
+    if (!v) return [];
+    this.silu = { v, capa };
+    this.gshadow?.setEnabled(false);
+    return v.model.meshes.filter((m) => m.getTotalVertices() > 0);
+  }
+
+  siluetaFin(): void {
+    const s = this.silu;
+    if (!s) return;
+    this.silu = null;
+    this.gshadow?.setEnabled(true);
+    for (const m of s.v.model.meshes) m.layerMask = 0x0fffffff;
+    if (s.v !== this.v) s.v.holder.setEnabled(false);
+  }
+
+  /** Antes de cada dibujo de la silueta: el modelo liviano copia la pose del que se ve y queda visible solo para la cámara de la sombra. */
+  siluetaPose(): void {
+    const s = this.silu, v = this.v;
+    if (!s || !v) return;
+    const oculto = s.v !== v;
+    if (oculto) { s.v.anim.adopt(v.anim); s.v.holder.setEnabled(true); }
+    for (const m of s.v.model.meshes) m.layerMask = oculto ? s.capa : 0x0fffffff | s.capa;
+    this.root.computeWorldMatrix(true);
+    for (const k of s.v.model.skeletons) k.prepare(true);
   }
 
   closeCard(): void {
@@ -721,6 +777,7 @@ export class Dino implements DinoAgent {
 
   dispose(): void {
     this.disposed = true;
+    this.ready = false;
     this.soltarVisita();
     this.tag?.dispose();
     this.full?.model.dispose();

@@ -20,3 +20,15 @@ Todo es generado por procedimiento: no depende de texturas de terceros ni exige 
 El color original de cada modelo (generado por IA) se recolorea con la paleta del hábitat conservando su patrón de manchas/rayas por luminosidad (`RECOLOR` en el script: Arackar casi total, Atacamatitan parcial, los demás leve).
 
 No hay evidencia fósil del color de la piel: los matices son una elección artística prudente según el ambiente.
+
+# Cielos de los mundos
+
+Fotografías HDRI de Poly Haven (licencia CC0, uso comercial sin atribución obligatoria), recortadas al hemisferio de arriba con `scripts/cielos/hacer_cielos.py`:
+
+| Mundo | HDRI |
+|---|---|
+| Atacamatitan | `rustig_koppie_puresky` |
+| Arackar | `kloppenheim_06_puresky` |
+| Patagonia (Gonkoken) | `table_mountain_1_puresky` |
+| Stegouros | `sunflowers_puresky` |
+| Aysén (Chilesaurus) | `kloppenheim_03_puresky` |

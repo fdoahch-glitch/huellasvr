@@ -4,8 +4,10 @@ import { configurarDetalle, registrarLod, reiniciarDetalle } from "../controls/d
 import "@babylonjs/loaders/glTF";
 import type { GameContext } from "../context";
 import { prepararKtx2 } from "./ktx2";
-import { arteActivo, hornearTerreno, variarFlora } from "./arte";
-import { crearLodArboles } from "./arbolesLod";
+import { arteActivo, bultosDe, hornearTerreno, variarFlora } from "./arte";
+import { ponerRelieve } from "./relieve";
+import { vestirMontanas } from "./montanas3d";
+import { aligerarMontanas, crearLodArboles } from "./arbolesLod";
 import { aligerarPbr } from "./pbrLite";
 
 /** Prefijo del GLB generado por scripts/blender/world1_escena.py para cada mundo. */
@@ -47,7 +49,7 @@ export async function setupBlenderWorld(ctx: GameContext): Promise<void> {
   }
 
   // Mismos ajustes de niebla que los originales: las montañas no se ven afectadas por la niebla (mountains.ts).
-  let rocaBump: Texture | undefined;
+  let rocaBump: Texture | undefined, relieve: PBRMaterial | undefined;
   for (const mat of container.materials) {
     if (!(mat instanceof PBRMaterial)) continue;
     if (mat.name === "montanas") mat.fogEnabled = false;
@@ -95,8 +97,11 @@ export async function setupBlenderWorld(ctx: GameContext): Promise<void> {
       mat.detailMap.diffuseBlendLevel = empaquetada ? 0.6 : 0.35;
       mat.detailMap.bumpLevel = empaquetada && !esMovil() ? 1.3 : 0;   // celular: sin relieve del detalle (menos cálculo por píxel en el terreno, que ocupa media pantalla)
       mat.detailMap.roughnessBlendLevel = 0;
+      if (empaquetada && esMovil()) relieve = mat;
     }
   }
+
+  if (relieve) ponerRelieve(ctx, relieve, container.meshes.find((m): m is Mesh => m instanceof Mesh && m.material === relieve));
 
   // Arte horneado (sin costo de GPU): variación por instancia de la flora y las rocas, antes de congelar las matrices
   const arte = arteActivo();
@@ -107,6 +112,7 @@ export async function setupBlenderWorld(ctx: GameContext): Promise<void> {
   // Celular: versiones simplificadas de los árboles para la distancia media y lejana (ver arbolesLod.ts). Antes del bucle de abajo,
   // porque las mallas de nivel se crean clonando la fuente y no deben heredar las distancias de recorte.
   if (esMovil() && ctx.quality.name !== "baja" && new URLSearchParams(location.search).get("lod") !== "0") {
+    try { console.info("montañas", await aligerarMontanas(container.meshes)); } catch (e) { console.warn("montañas: simplificar", e); }
     try { console.info("lod árboles", await crearLodArboles(container.meshes)); } catch (e) { console.warn("lod árboles", e); }
   }
 
@@ -119,6 +125,7 @@ export async function setupBlenderWorld(ctx: GameContext): Promise<void> {
     // Las montañas están a 140-320 m y la sombra solo cubre 48 m alrededor del jugador: no la reciben (ahorra las lecturas del mapa de sombras en cada píxel)
     const esMontana = /montanas/i.test(m.name);
     m.receiveShadows = !esMontana;
+    if (esMontana && arte) try { vestirMontanas(ctx, m); } catch (e) { console.warn("montañas: textura", e); }
     if (esMontana && new URLSearchParams(location.search).get("sectores") !== "0") {   // ?sectores=0 deja la malla entera (para comparar)
       try { console.info("montañas en sectores", partirEnSectores(m, 16)); } catch (e) { console.warn("montañas: sectores", e); }
     }
@@ -157,7 +164,7 @@ export async function setupBlenderWorld(ctx: GameContext): Promise<void> {
       const agua = container.meshes.find((m) => m.material && /^agua/i.test(m.material.name) && m.getTotalVertices() > 0);
       let aguaY: number | null = null;
       if (agua) { agua.computeWorldMatrix(true); aguaY = agua.getBoundingInfo().boundingBox.centerWorld.y; }
-      if (terreno) console.info("arte terreno", hornearTerreno(ctx, terreno, aguaY), { aguaY });
+      if (terreno) console.info("arte terreno", hornearTerreno(ctx, terreno, aguaY, bultosDe(container)), { aguaY });
     } catch (e) { console.warn("arte: terreno", e); }
   }
   (window as unknown as { __blenderWorld?: unknown }).__blenderWorld = { container, calidad: ctx.quality.name };

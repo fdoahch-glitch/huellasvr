@@ -38,8 +38,8 @@ export async function setupLocomotion(ctx: GameContext): Promise<void> {
   const hub = !!ctx.world.hub;
   const guard = getGuard(ctx);
 
-  const marker = ringMesh(ctx, "marker", 0.28, 0.4, 24);
-  marker.material = flatMaterial(ctx, "markerMat", "#ffe27a", 0.9);
+  const marker = ringMesh(ctx, "marker", 0.2, 0.24, 28);
+  marker.material = flatMaterial(ctx, "markerMat", "#f1e6cf", 0.4);
   marker.isPickable = false;
   marker.isVisible = false;
 
@@ -120,6 +120,9 @@ export async function setupLocomotion(ctx: GameContext): Promise<void> {
       else { eyePos(ctx, o); forward3(ctx, d); }
       g = groundHit(ctx, o, d, 0.3);
     }
+    // El aro del suelo solo aparece cuando la mirada ya se detuvo ahí, con el ratón, o para mostrar a dónde se camina.
+    if (st.stereo ? st.gazeProg < 0.25 : !hover) g = null;
+    if (!g && target) g = { x: target.x, y: ctx.world.terrain ? ctx.terrain.groundY(target.x, target.z) : 0, z: target.z, t: 0 };
     if (g && (st.stereo || !ctx.world.terrain || ctx.terrain.terrainOK(g.x, g.z))) {
       marker.position.set(g.x, g.y + 0.05, g.z);
       marker.isVisible = true;

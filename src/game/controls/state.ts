@@ -19,6 +19,8 @@ export interface ControlState {
   sensorSkipped: boolean;
   /** Punto del suelo bajo la mirada (solo en modo visor). */
   gazeGround: GroundHit | null;
+  /** Avance (0..1) de la mirada fija sobre el suelo. */
+  gazeProg: number;
   fixPR: () => void;
   enter: () => Promise<void>;
   exit: () => void;
@@ -32,7 +34,7 @@ export function getState(ctx: GameContext): ControlState {
   if (!s) {
     s = {
       yaw: 0, pitch: 0, magic: true, dev: null, stereo: false, ojo: new Vector3(),
-      sensorOk: false, sensorLast: 0, sensorSkipped: false, gazeGround: null,
+      sensorOk: false, sensorLast: 0, sensorSkipped: false, gazeGround: null, gazeProg: 0,
       fixPR: () => undefined, enter: async () => undefined, exit: () => undefined
     };
     states.set(ctx, s);

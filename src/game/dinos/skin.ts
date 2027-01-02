@@ -86,7 +86,7 @@ export function skinContainer(ctx: GameContext, container: AssetContainer, src: 
       // y la oclusión de radiancia las dejaba blancas y deslavadas (Stegouros en la compilación 107).
       if (esMovil()) m.maxSimultaneousLights = 2;
       const env = entornoDinos(ctx);
-      if (env) { m.reflectionTexture = env; m.environmentIntensity = 0.45; }
+      if (env) { m.reflectionTexture = env; m.environmentIntensity = 0.32; }
     }
   } catch (e) {
     console.warn("skin", e);
