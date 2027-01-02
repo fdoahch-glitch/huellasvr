@@ -1,6 +1,7 @@
-import { TransformNode } from "@babylonjs/core";
+import { TransformNode, Vector3 } from "@babylonjs/core";
 import type { GameContext } from "../context";
 import { allDinos } from "../config";
+import { rehacerAndar } from "./andar";
 import { Animator, applyClip, instantiate, loadSpecies, measure } from "./models";
 
 export interface ShowcaseOpts { len?: number; yaw?: number; fitW?: number; fitH?: number }
@@ -60,6 +61,8 @@ export async function setupShowcase(ctx: GameContext, id: string, opts: Showcase
       const { min, max } = measure(m.root);
       const sx = max.x - min.x, sz = max.z - min.z;
       const s = len / Math.max(sx, sz);
+      const giro = (sx > sz ? Math.PI / 2 : 0) + (base.flip ? Math.PI : 0);
+      rehacerAndar(file, m, new Vector3(-Math.sin(giro), 0, Math.cos(giro)), base.length / Math.max(sx, sz), base.length);   // misma caminata que en los mundos
       const piv = new TransformNode(`show:${id}:pivot`, ctx.scene);
       piv.parent = root;
       pivot = piv;
@@ -68,7 +71,7 @@ export async function setupShowcase(ctx: GameContext, id: string, opts: Showcase
       holder.scaling.setAll(s);
       holder.position.set(-((min.x + max.x) / 2) * s, -min.y * s, -((min.z + max.z) / 2) * s);
       m.root.parent = holder;
-      baseYaw = (sx > sz ? Math.PI / 2 : 0) + (base.flip ? Math.PI : 0);
+      baseYaw = giro;
       piv.rotation.y = baseYaw + yaw;
       anim = new Animator(m.clips);
 

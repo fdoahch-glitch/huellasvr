@@ -46,11 +46,15 @@ function recorrido(f: number, apoyo: number): [number, number] {
  * Rehace "Walk" y "Run". `adelante`: dirección de avance en el espacio de `model.root`. El modelo debe estar en su pose de reposo.
  * `metros`: metros del juego por unidad del modelo para un adulto (para la duración del paso). Devuelve null si el esqueleto no sirve.
  */
-/** Cadera, rodilla, tobillo y punta del pie (y articulación intermedia, si hay que enderezarla) de cada pata, según el esqueleto de cada modelo: traseras izq./der. y delanteras izq./der. */
-const PATAS: Record<string, { raiz: RegExp; h: string[][] }> = {
-  arackar: { raiz: /(^|:)Bone_000$/, h: [["Bone_014", "Bone_013", "Bone_012", "Bone_010"], ["Bone_019", "Bone_018", "Bone_017", "Bone_015"], ["Bone_024", "Bone_023", "Bone_022", "Bone_020", "Bone_021"], ["Bone_029", "Bone_028", "Bone_027", "Bone_025", "Bone_026"]] },
+/** Cadera, rodilla, tobillo y punta del pie (y articulación intermedia, si hay que enderezarla) de cada pata, según el esqueleto de cada modelo: traseras izq./der. y delanteras izq./der.
+    `erguido`: patas de columna, con el paso más corto para no agacharse. `planta`: el hueso de la punta de las patas traseras está justo en la planta, y es lo que se apoya en el suelo (no el tobillo). */
+const PATAS: Record<string, { raiz: RegExp; h: string[][]; erguido?: boolean; planta?: boolean }> = {
+  arackar: { raiz: /(^|:)Bone_000$/, erguido: true, h: [["Bone_014", "Bone_013", "Bone_012", "Bone_010"], ["Bone_019", "Bone_018", "Bone_017", "Bone_015"], ["Bone_024", "Bone_023", "Bone_022", "Bone_020", "Bone_021"], ["Bone_029", "Bone_028", "Bone_027", "Bone_025", "Bone_026"]] },
   stegouros: { raiz: /(^|:)Root$/, h: [["bone_22", "1_Left_Limb_0", "1_Left_Limb_1", "1_Left_Limb_2"], ["bone_18", "1_Right_Limb_0", "1_Right_Limb_1", "1_Right_Limb_2"], ["0_Left_Limb_0", "0_Left_Limb_1", "0_Left_Limb_2", "0_Left_Limb_3"], ["0_Right_Limb_0", "0_Right_Limb_1", "0_Right_Limb_2", "0_Right_Limb_3"]] },
-  // atacamatitan, gonkoken y chilesaurus comparten nombres
+  // El esqueleto del Atacamatitan vino puesto al revés: "Thigh/Calf" son sus patas DELANTERAS (bajo el cuello) y "Upperarm/Forearm" las traseras (bajo la cola)
+  atacamatitan: { raiz: /BoneRoot$/, erguido: true, h: [["L_Upperarm", "L_Forearm", "L_Hand", "L_Mid2"], ["R_Upperarm", "R_Forearm", "R_Hand", "R_Mid2"], ["L_Thigh", "L_Calf", "L_Foot", "L_ToeBase"], ["R_Thigh", "R_Calf", "R_Foot", "R_ToeBase"]] },
+  // gonkoken y chilesaurus comparten nombres
+  gonkoken: { raiz: /BoneRoot$/, erguido: true, planta: true, h: [["L_Thigh", "L_Calf", "L_Foot", "L_ToeBase"], ["R_Thigh", "R_Calf", "R_Foot", "R_ToeBase"], ["L_Upperarm", "L_Forearm", "L_Hand", "L_Mid2"], ["R_Upperarm", "R_Forearm", "R_Hand", "R_Mid2"]] },
   comun: { raiz: /BoneRoot$/, h: [["L_Thigh", "L_Calf", "L_Foot", "L_ToeBase"], ["R_Thigh", "R_Calf", "R_Foot", "R_ToeBase"], ["L_Upperarm", "L_Forearm", "L_Hand", "L_Mid2"], ["R_Upperarm", "R_Forearm", "R_Hand", "R_Mid2"]] }
 };
 
@@ -121,7 +125,8 @@ function calcular(file: string, model: Model, adelante: Vector3, metros: number)
           pie = gira(W(p.medio).subtract(W(p.c)), g).add(gira(W(p.punta).subtract(W(p.medio)), g2.multiply(g)));
         }
         p.A0.addInPlace(U.scale(alto(r.punta) - Vector3.Dot(pie, U) - alto(p.c)));
-      } else { const m = (alto(r.c) + alto(p.c)) / 2; for (const x of [p, r]) x.A0.addInPlace(U.scale(m - alto(x.c))); }
+      } else if (def.planta && k === 0) { for (const x of [p, r]) x.A0.addInPlace(U.scale(alto(r.punta) - alto(x.punta))); }
+      else { const m = (alto(r.c) + alto(p.c)) / 2; for (const x of [p, r]) x.A0.addInPlace(U.scale(m - alto(x.c))); }
     }
     for (const p of l) reposo.set(p.c, { A: p.A0, H: nodos[p.a].wp.clone(), q: p.qc, fijo: p.fijo });
   }
@@ -161,7 +166,7 @@ function calcular(file: string, model: Model, adelante: Vector3, metros: number)
       const lat = Math.abs(Vector3.Dot(p.A0.subtract(H), S)), max = Math.sqrt(Math.max(0, L * L - x * x - lat * lat));
       baja = Math.max(baja, v - max);
     }
-    baja = Math.min(baja, largo * 0.14);
+    baja = Math.min(baja, largo * (def.erguido ? 0.07 : 0.14));
 
     for (let j = 0; j <= N; j++) {
       const f = (j % N) / N;
@@ -221,9 +226,9 @@ function calcular(file: string, model: Model, adelante: Vector3, metros: number)
   // pose de reposo para volver a ella al terminar
   const pose = nodos.map((k) => ({ p: k.n.position.clone(), q: k.n.rotationQuaternion?.clone() ?? null }));
   try {
-    const walk = hacer("Walk", caminar, cuatro ? 0.7 : 0.62, cuatro ? 0.74 : 0.85, cuatro ? 0.86 : 0.7, 0.13);
+    const walk = hacer("Walk", caminar, cuatro ? 0.7 : 0.62, cuatro ? (def.erguido ? 0.56 : 0.74) : 0.85, cuatro ? 0.86 : 0.7, 0.13);
     nodos.forEach((k, i) => { k.n.position.copyFrom(pose[i].p); const q = pose[i].q; if (q) k.n.rotationQuaternion = q.clone(); });
-    const run = hacer("Run", correr, cuatro ? 0.52 : 0.42, cuatro ? 0.8 : 1.0, cuatro ? 0.6 : 0.42, 0.2);
+    const run = hacer("Run", correr, cuatro ? 0.52 : 0.42, cuatro ? (def.erguido ? 0.68 : 0.8) : 1.0, cuatro ? 0.6 : 0.42, 0.2);
     // quieto: el tronco conserva su respiración y las patas quedan plantadas
     const res: Record<string, Andar> = { Walk: walk, Run: run };
     for (const c of ["Idle", "Neck_Look"]) {

@@ -57,3 +57,22 @@ Costo medido en SwiftShader (no es una GPU de celular: sirve solo para comparar)
 | Aysén | 500 → 456 | 161 → 139 | 473 mil → 399 mil |
 
 La manada bajó de ~22 a 10-15 animales por mundo.
+
+## Anatomía de Atacamatitan, Arackar y Gonkoken
+
+`scripts/rig/rehacer_dinos.py` corre al final de la cadena (rig → piel → anatomía), siempre desde `blender/dinos_origen`. No agrega huesos, materiales ni texturas.
+
+| Especie | Qué estaba mal | Qué se hizo |
+|---|---|---|
+| Los tres | Los labios estaban soldados: la mandíbula movía el hocico entero y la boca nunca se abría | Corte por la línea de los labios, paladar y piso de la boca, articulación detrás de la comisura |
+| Atacamatitan | El esqueleto está puesto al revés (`Thigh/Calf` son las patas **delanteras**) y la caminata doblaba las cuatro patas al contrario; rótula esculpida en las delanteras | Entrada propia en `PATAS` (`andar.ts`); rótula aplanada y cubierta; codo atrás, rodilla trasera adelante; pesos de hombros, flancos y pies limpios |
+| Arackar | Cola quebrada y con un agujero; mano izquierda cerrada como puño | Tramo final de la cola nuevo; mano izquierda = la derecha en espejo |
+| Gonkoken | Hueso de la punta del pie fuera de la malla: una pata trasera colgaba | Hueso en la planta, y es la planta la que se apoya |
+
+Los tres caminan más erguidos (`erguido` en `PATAS`: paso más corto, menos agachados). La portada usa la misma caminata que los mundos.
+
+| Triángulos | Antes | Ahora | Liviana antes | Liviana ahora |
+|---|---|---|---|---|
+| Atacamatitan | 38.136 | 38.464 | 7.624 | 7.784 |
+| Arackar | 22.328 | 21.716 | 4.466 | 4.595 |
+| Gonkoken | 38.406 | 38.870 | 7.682 | 7.842 |

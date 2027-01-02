@@ -30,6 +30,8 @@ jobs:
         run: python scripts/rig/rig_dinos.py blender/dinos_origen blender/dinos_rig
       - name: Hornear las pieles en los 10 GLB (alta y liviana de cada especie)
         run: python scripts/skins/hornear_pieles_glb.py blender/dinos_rig public/models
+      - name: Anatomía - boca que abre, patas, cola y mano de Atacamatitan, Arackar y Gonkoken (scripts/rig/rehacer_dinos.py)
+        run: python scripts/rig/rehacer_dinos.py public/models
       - uses: actions/upload-artifact@v4
         with:
           name: dinos-con-piel
